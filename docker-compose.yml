@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      COMFYUI_BASE_URL: http://host.docker.internal:8188
+      COMFYUI_WORKFLOW_DIR: /app/configs/workflows
+      STORAGE_DIR: /app/storage
+    volumes:
+      - ./configs:/app/configs:ro
+      - ./storage:/app/storage
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend

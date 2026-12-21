@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node / Frontend
+node_modules/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Local storage (uploads, temp, jobs & generated files)
+storage/jobs.json
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/temporary/*
+!storage/temporary/.gitkeep
+storage/generated/images/*
+!storage/generated/images/.gitkeep
+storage/generated/videos/*
+!storage/generated/videos/.gitkeep

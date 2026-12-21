@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: giva-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: COMFYUI_BASE_URL
+        sync: false
+      - key: OLLAMA_BASE_URL
+        value: http://127.0.0.1:11434
+      - key: COMFYUI_WORKFLOW_DIR
+        value: /app/configs/workflows
+      - key: STORAGE_DIR
+        value: /app/storage
+      - key: CORS_ORIGINS
+        sync: false
+    disk:
+      name: giva-storage
+      mountPath: /app/storage
+      sizeGB: 10

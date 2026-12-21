@@ -1,0 +1,1 @@
+"""Ollama engine adapter."""
