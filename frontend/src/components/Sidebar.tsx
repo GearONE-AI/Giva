@@ -24,9 +24,9 @@ const items = [
 export default function Sidebar() {
   return (
     <aside className="sidebar">
-      <NavLink className="brand" to="/" aria-label="Giva dashboard">
+      <NavLink className="brand" to="/" aria-label="GearONE AI Gateway dashboard">
         <span className="brand-mark"><Bot size={20} /></span>
-        <span>Giva</span>
+        <span>GearONE</span>
       </NavLink>
       <nav className="nav-list" aria-label="Main navigation">
         {items.map(({ to, label, icon: Icon }) => (

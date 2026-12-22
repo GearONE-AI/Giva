@@ -613,6 +613,31 @@ The platform is expected to be available only when the host computer and require
 
 ---
 
+## Permanent ngrok domain
+
+Copy the root `.env.example` file to `.env` and set:
+
+```text
+NGROK_AUTHTOKEN=your-authtoken
+```
+
+Start the application and tunnel:
+
+```powershell
+docker compose up --build -d
+docker compose --profile tunnel up -d ngrok
+```
+
+The ngrok agent uses the one stable development domain assigned to your free account. Read the public URL from:
+
+```powershell
+docker compose logs ngrok
+```
+
+The ngrok endpoint forwards to the local frontend, which proxies `/api` and `/storage` requests to the Docker backend.
+
+---
+
 # 12. Development Roadmap
 
 Implementation must happen incrementally.

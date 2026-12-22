@@ -1,4 +1,6 @@
 import httpx
+import secrets
+from urllib.parse import urlparse
 
 from app.core.config import settings
 
@@ -46,6 +48,42 @@ class ComfyUIClient:
             )
             response.raise_for_status()
             return response.content
+
+    async def upload_image_url(self, image_url: str) -> str:
+        parsed = urlparse(image_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("image_url must be an http or https URL")
+
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            response = await client.get(image_url)
+            response.raise_for_status()
+
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        if content_type not in ("image/jpeg", "image/png", "image/webp"):
+            raise RuntimeError(f"image_url returned unsupported content type: {content_type or 'unknown'}")
+        if len(response.content) > 20 * 1024 * 1024:
+            raise RuntimeError("image_url content exceeds the 20 MB upload limit")
+
+        extension = {
+            "image/jpeg": "jpg",
+            "image/png": "png",
+            "image/webp": "webp",
+        }[content_type]
+        filename = f"giva-video-{secrets.token_hex(8)}.{extension}"
+
+        async with httpx.AsyncClient(timeout=60) as client:
+            upload = await client.post(
+                f"{self.base_url}/upload/image",
+                data={"overwrite": "true", "type": "input"},
+                files={"image": (filename, response.content, content_type)},
+            )
+            upload.raise_for_status()
+            payload = upload.json()
+
+        uploaded_name = payload.get("name")
+        if not uploaded_name:
+            raise RuntimeError(f"ComfyUI did not return an uploaded image name: {payload}")
+        return uploaded_name
 
 
 comfyui_client = ComfyUIClient()

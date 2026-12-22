@@ -36,4 +36,12 @@ async def text_completion(request: CompletionRequest):
             if data.get("done"):
                 yield "data: [DONE]\n\n"
 
-    return StreamingResponse(chunks(), media_type="text/event-stream")
+    return StreamingResponse(
+        chunks(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )

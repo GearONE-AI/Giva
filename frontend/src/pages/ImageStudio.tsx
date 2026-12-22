@@ -1,54 +1,169 @@
-import { useState } from "react";
-import { ImagePlus, WandSparkles } from "lucide-react";
-import { api } from "../api";
+import React, { useMemo, useState } from 'react';
+import { ImagePlus, WandSparkles, Ban } from 'lucide-react';
+import { api } from '../api';
+import { useSettings, type ImageModel, type ImageSize } from '../settings';
+import {
+  ChipGroup,
+  Composer,
+  ExtraField,
+  IdeaCards,
+  StudioHero,
+  jobToMedia,
+  Stage,
+  StageCopyId,
+  StageDownload,
+  StageError,
+  StageLoading,
+  StudioLayout,
+  ToggleChip,
+  formatTimestamp,
+  useGenerationJob,
+  useRecentMedia,
+  type MediaItem,
+} from '../components/studio';
+
+const IDEAS = [
+  { label: 'Cyber helmet', text: 'A futuristic cybernetic helmet with luminous cyan neon circuits, 8k resolution, cinematic lighting' },
+  { label: 'Misty forest', text: 'A misty ancient forest at sunrise, volumetric light rays, ultra detailed, photorealistic' },
+  { label: 'Studio product', text: 'Minimal studio product shot of a matte black wireless speaker, soft shadows, shallow depth of field' },
+  { label: 'Isometric city', text: 'Isometric miniature city at night, glowing windows, tilt-shift, soft pastel neon palette' },
+];
+
+const MODEL_OPTIONS: { value: ImageModel; label: string }[] = [
+  { value: 'flux', label: 'Quality' },
+  { value: 'sdxl', label: 'Standard' },
+];
+
+const SIZE_OPTIONS: { value: ImageSize; label: string }[] = [
+  { value: '512', label: '512' },
+  { value: '768', label: '768' },
+  { value: '1024', label: '1024' },
+];
 
 export default function ImageStudio() {
-  const [prompt, setPrompt] = useState("");
-  const [size, setSize] = useState("1024");
-  const [jobId, setJobId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { settings, update } = useSettings();
+  const { imageModel: model, imageSize: size, imageNegativePrompt: negativePrompt } = settings;
 
-  async function generate() {
-    if (!prompt.trim()) return;
-    setLoading(true);
+  const [prompt, setPrompt] = useState('');
+  const [showNegative, setShowNegative] = useState(negativePrompt.length > 0);
+  const [selected, setSelected] = useState<MediaItem | null>(null);
+
+  const { job, loading, error, start } = useGenerationJob();
+  const history = useRecentMedia('image');
+
+  const current = useMemo(() => jobToMedia(job, 'image'), [job]);
+  const shown = selected ?? current;
+  const failed = !selected && (job?.status === 'FAILED' || Boolean(error));
+  const status = selected ? 'COMPLETED' : job?.status ?? (error ? 'FAILED' : null);
+
+  function generate() {
+    const text = prompt.trim();
+    if (!text || loading) return;
+    setSelected(null);
     const dimension = Number(size);
-    const job = await api.createImage({
-      model: "flux",
-      prompt,
-      width: dimension,
-      height: dimension,
-      seed: -1,
-    });
-    setJobId(job.job_id);
-    setLoading(false);
+    void start(
+      () =>
+        api.createImage({
+          model,
+          prompt: text,
+          negative_prompt: negativePrompt.trim(),
+          width: dimension,
+          height: dimension,
+          seed: -1,
+        }),
+      history.add,
+    );
   }
 
+  const idle = !shown && !failed && !loading;
+
   return (
-    <section className="studio-layout">
-      <aside className="studio-controls panel">
-        <p className="eyebrow">ComfyUI Workflow</p>
-        <h2>Generate image</h2>
-        <label>Prompt<textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="A cinematic landscape..." /></label>
-        <label>Negative prompt<textarea placeholder="blurry, low quality" /></label>
-        <div className="form-grid">
-          <label>Width<select value={size} onChange={(event) => setSize(event.target.value)}><option value="1024">1024</option><option value="768">768</option><option value="512">512</option></select></label>
-          <label>Model<select><option>FLUX</option></select></label>
-        </div>
-        <button className="primary-button" type="button" onClick={generate} disabled={loading || !prompt.trim()}>
-          <WandSparkles size={18} />{loading ? "Queueing..." : "Generate"}
-        </button>
-      </aside>
-      <div className="studio-canvas panel">
-        {jobId ? (
-          <div className="generation-result">
-            <span className="success-icon"><ImagePlus size={24} /></span>
-            <h3>Generation queued</h3>
-            <p>Job <code>{jobId}</code></p>
-          </div>
-        ) : (
-          <div className="canvas-empty"><ImagePlus size={38} /><h3>Your canvas is ready</h3><p>Describe an image to start a generation.</p></div>
-        )}
-      </div>
-    </section>
+    <StudioLayout
+      hero={
+        idle ? (
+          <StudioHero
+            icon={<ImagePlus size={28} />}
+            title="What will you create?"
+            description="Describe an image and render it on your own hardware. Pick a model and size right in the prompt box."
+            carousel={history.items.slice(0, 5).map((item) => ({
+              label: `Recent image ${formatTimestamp(item.createdAt)}`,
+              mediaUrl: item.url,
+              kind: 'image',
+            }))}
+            onCarouselSelect={(index) => setSelected(history.items[index] ?? null)}
+          />
+        ) : undefined
+      }
+      heroBelow={
+        <IdeaCards ideas={IDEAS} onPick={setPrompt} />
+      }
+      stage={
+        <Stage
+          status={status}
+          meta={shown ? formatTimestamp(shown.createdAt) : undefined}
+          actions={
+            shown && (
+              <>
+                <StageCopyId jobId={shown.id} />
+                <StageDownload href={shown.url} />
+              </>
+            )
+          }
+        >
+          {shown ? (
+            <img
+              src={shown.url}
+              alt="Generated result"
+              className="max-h-full max-w-full rounded-2xl object-contain"
+              style={{ boxShadow: '0 24px 60px rgba(0,0,0,0.55)' }}
+            />
+          ) : failed ? (
+            <StageError
+              title="Generation failed"
+              message={job?.error || error || 'Something went wrong while rendering the image.'}
+            />
+          ) : (
+            <StageLoading
+              ratio="1 / 1"
+              title="Rendering image"
+              description="The local GPU worker is processing your prompt."
+            />
+          )}
+        </Stage>
+      }
+      composer={
+        <Composer
+          label="Image prompt"
+          value={prompt}
+          onChange={setPrompt}
+          onSubmit={generate}
+          placeholder="Describe the subject, style, lighting and camera angle..."
+          loading={loading}
+          disabled={!prompt.trim()}
+          submitLabel={loading ? 'Generating' : 'Generate'}
+          submitIcon={<WandSparkles size={16} />}
+          chips={
+            <>
+              <ChipGroup label="Model" options={MODEL_OPTIONS} value={model} onChange={(v) => update({ imageModel: v })} />
+              <ChipGroup label="Size" options={SIZE_OPTIONS} value={size} onChange={(v) => update({ imageSize: v })} />
+              <ToggleChip active={showNegative} onClick={() => setShowNegative((v) => !v)} icon={<Ban size={13} />}>
+                Negative prompt
+              </ToggleChip>
+            </>
+          }
+          extras={
+            showNegative && (
+              <ExtraField
+                label="Avoid"
+                value={negativePrompt}
+                onChange={(v) => update({ imageNegativePrompt: v })}
+                placeholder="blurry, low quality, watermark..."
+                maxLength={1000}
+              />
+            )
+          }
+        />
+      }
+    />
   );
 }

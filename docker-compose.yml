@@ -21,3 +21,18 @@ services:
       - "5173:5173"
     depends_on:
       - backend
+
+  ngrok:
+    profiles:
+      - tunnel
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set NGROK_AUTHTOKEN in .env}
+    command:
+      - "http"
+      - "http://backend:8000"
+      - "--url=https://${NGROK_DOMAIN}"
+      - "--log=stdout"
+    depends_on:
+      - frontend

@@ -36,12 +36,21 @@
     "class_type": "KSamplerSelect",
     "_meta": {"title": "KSamplerSelect"}
   },
+  "lora": {
+    "inputs": {
+      "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "strength_model": 1,
+      "model": ["unet", 0]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {"title": "Load LoRA"}
+  },
   "sigmas": {
     "inputs": {
       "scheduler": "simple",
-      "steps": 20,
+      "steps": 8,
       "denoise": 1,
-      "model": ["unet", 0]
+      "model": ["lora", 0]
     },
     "class_type": "BasicScheduler",
     "_meta": {"title": "BasicScheduler"}
@@ -60,7 +69,7 @@
   },
   "guide": {
     "inputs": {
-      "model": ["unet", 0],
+      "model": ["lora", 0],
       "conditioning": ["cond", 0]
     },
     "class_type": "BasicGuider",

@@ -1,4 +1,4 @@
-# Inference Gateway Frontend
+# GearONE AI Gateway — Frontend
 
 React + TypeScript management interface.
 
