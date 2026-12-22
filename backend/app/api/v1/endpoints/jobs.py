@@ -13,3 +13,8 @@ async def list_jobs():
 @router.get("/jobs/{job_id}")
 async def get_job(job_id: str):
     return jobs.get(job_id)
+
+
+@router.delete("/jobs/{job_id}")
+async def delete_job(job_id: str):
+    return jobs.delete(job_id)

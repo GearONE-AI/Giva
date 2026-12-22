@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pathlib import Path
 
@@ -15,6 +15,22 @@ async def complete_video_job(job_id: str, payload: dict):
     await comfyui_adapter.execute_video(job_id, VideoGenerationRequest(**payload))
 
 
+async def complete_video_reference_job(
+    job_id: str,
+    payload: dict,
+    image_bytes: bytes | None = None,
+    image_filename: str | None = None,
+    image_content_type: str | None = None,
+):
+    await comfyui_adapter.execute_video_reference(
+        job_id,
+        payload,
+        image_bytes=image_bytes,
+        image_filename=image_filename,
+        image_content_type=image_content_type,
+    )
+
+
 @router.post("/videos/generations", status_code=202)
 async def generate_video(request: VideoGenerationRequest, background_tasks: BackgroundTasks):
     job, result = video_service.create_generation(request)
@@ -22,6 +38,43 @@ async def generate_video(request: VideoGenerationRequest, background_tasks: Back
         complete_video_job,
         job.job_id,
         result["payload"],
+    )
+    return job
+
+
+@router.post("/videos/reference", status_code=202)
+async def generate_video_from_reference(
+    background_tasks: BackgroundTasks,
+    prompt: str = Form(..., min_length=1),
+    image: UploadFile | None = File(default=None),
+    image_url: str | None = Form(default=None),
+    duration: int = Form(default=5, ge=1, le=120),
+    width: int = Form(default=864, ge=64, le=4096),
+    height: int = Form(default=480, ge=64, le=4096),
+    seed: int = Form(default=-1),
+    steps: int = Form(default=20, ge=1, le=100),
+):
+    if image is None and not image_url:
+        raise HTTPException(status_code=400, detail="Provide either an image file or image_url")
+
+    image_bytes = await image.read() if image is not None else None
+    payload = {
+        "prompt": prompt,
+        "image_url": image_url,
+        "duration": duration,
+        "width": width,
+        "height": height,
+        "seed": seed,
+        "steps": steps,
+    }
+    job = jobs.create()
+    background_tasks.add_task(
+        complete_video_reference_job,
+        job.job_id,
+        payload,
+        image_bytes,
+        image.filename if image is not None else None,
+        image.content_type if image is not None else None,
     )
     return job
 

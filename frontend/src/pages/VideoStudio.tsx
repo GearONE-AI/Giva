@@ -1,22 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Film, Video } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Film, Upload, Video, X } from 'lucide-react';
 import { api } from '../api';
 import { useSettings, type VideoDuration } from '../settings';
 import {
   ChipGroup,
   Composer,
-  ExtraField,
   IdeaCards,
   StudioHero,
-  isHttpUrl,
   jobToMedia,
   Stage,
   StageCopyId,
   StageDownload,
   StageError,
   StageLoading,
-  StaticChip,
   StudioLayout,
+  ToggleChip,
   formatTimestamp,
   useGenerationJob,
   useRecentMedia,
@@ -35,13 +33,24 @@ const DURATION_OPTIONS: { value: VideoDuration; label: string }[] = [
   { value: '10', label: '10s' },
 ];
 
+type VideoResolution = '864x480' | '1280x720' | '720x1280';
+
+const RESOLUTION_OPTIONS: { value: VideoResolution; label: string; width: number; height: number }[] = [
+  { value: '864x480', label: '480p', width: 864, height: 480 },
+  { value: '1280x720', label: '720p', width: 1280, height: 720 },
+  { value: '720x1280', label: '720p (9:16)', width: 720, height: 1280 },
+];
+
 export default function VideoStudio() {
   const { settings, update } = useSettings();
   const duration = settings.videoDuration;
 
   const [prompt, setPrompt] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [resolution, setResolution] = useState<VideoResolution>('1280x720');
   const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [refFile, setRefFile] = useState<File | null>(null);
+  const [refPreview, setRefPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { job, loading, error, start } = useGenerationJob();
   const history = useRecentMedia('video');
@@ -51,22 +60,45 @@ export default function VideoStudio() {
   const failed = !selected && (job?.status === 'FAILED' || Boolean(error));
   const status = selected ? 'COMPLETED' : job?.status ?? (error ? 'FAILED' : null);
 
-  const trimmedUrl = imageUrl.trim();
-  const urlError = trimmedUrl && !isHttpUrl(trimmedUrl) ? 'Enter a valid http(s) image URL.' : '';
+  function handlePickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (refPreview) URL.revokeObjectURL(refPreview);
+    setRefFile(file);
+    setRefPreview(URL.createObjectURL(file));
+    e.target.value = '';
+  }
+
+  function clearRefFile() {
+    if (refPreview) URL.revokeObjectURL(refPreview);
+    setRefFile(null);
+    setRefPreview(null);
+  }
 
   function generate() {
     const text = prompt.trim();
-    if (!text || loading || urlError) return;
+    if (!text || loading) return;
     setSelected(null);
+    const res = RESOLUTION_OPTIONS.find((o) => o.value === resolution) ?? RESOLUTION_OPTIONS[1];
+    if (refFile) {
+      const formData = new FormData();
+      formData.append('image', refFile);
+      formData.append('prompt', text);
+      formData.append('duration', duration);
+      formData.append('width', String(res.width));
+      formData.append('height', String(res.height));
+      formData.append('seed', '-1');
+      void start(() => api.createVideoFromReference(formData), history.add);
+      return;
+    }
     void start(
       () =>
         api.createVideo({
           model: 'default',
           prompt: text,
           duration: Number(duration),
-          width: 1280,
-          height: 720,
-          ...(trimmedUrl ? { image_url: trimmedUrl } : {}),
+          width: res.width,
+          height: res.height,
         }),
       history.add,
     );
@@ -128,7 +160,8 @@ export default function VideoStudio() {
             <StageLoading
               ratio="16 / 9"
               title="Synthesizing frames"
-              description="Rendering can take a few minutes. You can leave this page open."
+              description="GearONE is rendering your video. You can leave this page open."
+              job={job}
             />
           )}
         </Stage>
@@ -141,30 +174,61 @@ export default function VideoStudio() {
           onSubmit={generate}
           placeholder="Describe camera movement, pacing and visual transitions..."
           loading={loading}
-          disabled={!prompt.trim() || Boolean(urlError)}
+          disabled={!prompt.trim()}
           submitLabel={loading ? 'Rendering' : 'Generate'}
           submitIcon={<Film size={16} />}
           chips={
             <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handlePickFile}
+              />
+              <ToggleChip
+                active={Boolean(refFile)}
+                onClick={() => fileInputRef.current?.click()}
+                icon={<Upload size={13} />}
+              >
+                {refFile ? 'Change image' : 'Upload image'}
+              </ToggleChip>
               <ChipGroup
                 label="Length"
                 options={DURATION_OPTIONS}
                 value={duration}
                 onChange={(v) => update({ videoDuration: v })}
               />
-              <StaticChip>1280 × 720</StaticChip>
+              <ChipGroup
+                label="Resolution"
+                options={RESOLUTION_OPTIONS}
+                value={resolution}
+                onChange={setResolution}
+              />
             </>
           }
           extras={
-            <ExtraField
-              label="Start frame"
-              type="url"
-              value={imageUrl}
-              onChange={setImageUrl}
-              placeholder="Optional image URL, https://example.com/frame.jpg"
-              error={urlError}
-              maxLength={2048}
-            />
+            refPreview && refFile ? (
+              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-2">
+                <img
+                  src={refPreview}
+                  alt="Reference preview"
+                  className="h-12 w-12 rounded-lg object-cover"
+                />
+                <div className="min-w-0 flex-1 text-xs">
+                  <div className="truncate font-medium text-white/90">{refFile.name}</div>
+                  <div className="text-white/50">Reference image for video</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearRefFile}
+                  className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
+                  aria-label="Remove reference image"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ) : undefined
           }
         />
       }

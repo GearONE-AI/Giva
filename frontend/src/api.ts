@@ -16,6 +16,13 @@ export type Job = {
   job_id: string;
   status: string;
   created_at: string;
+  started_at?: string | null;
+  completed_at?: string | null;
+  job_type?: string | null;
+  progress?: number | null;
+  stage?: string | null;
+  estimated_seconds?: number | null;
+  eta_seconds?: number | null;
   result?: Record<string, unknown>;
   error?: string;
 };
@@ -46,6 +53,14 @@ export const api = {
   models: () => getJson<{ data: Model[] }>("/api/v1/models"),
   jobs: () => getJson<{ data: Job[] }>("/api/v1/jobs"),
   getJob: (jobId: string) => getJson<Job>(`/api/v1/jobs/${jobId}`),
+  deleteJob: (jobId: string) =>
+    fetch(apiUrl(`/api/v1/jobs/${jobId}`), {
+      method: "DELETE",
+      headers: apiHeaders(),
+    }).then((response) => {
+      if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+      return response.json() as Promise<{ deleted: boolean; job_id: string; files_removed: number }>;
+    }),
   chat: (body: object) =>
     fetch(apiUrl("/api/v1/chat/completions"), {
       method: "POST",
@@ -97,10 +112,22 @@ export const api = {
       headers: apiHeaders(true),
       body: JSON.stringify(body),
     }).then((response) => response.json()),
+  editImage: (formData: FormData) =>
+    fetch(apiUrl("/api/v1/images/edits"), {
+      method: "POST",
+      headers: apiHeaders(false),
+      body: formData,
+    }).then((response) => response.json()),
   createVideo: (body: object) =>
     fetch(apiUrl("/api/v1/videos/generations"), {
       method: "POST",
       headers: apiHeaders(true),
       body: JSON.stringify(body),
+    }).then((response) => response.json()),
+  createVideoFromReference: (formData: FormData) =>
+    fetch(apiUrl("/api/v1/videos/reference"), {
+      method: "POST",
+      headers: apiHeaders(false),
+      body: formData,
     }).then((response) => response.json()),
 };

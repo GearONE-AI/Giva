@@ -6,6 +6,7 @@ import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { SegmentedControl } from '../common/Tabs';
 import { Spinner } from '../common/Loading';
+import { BrandMark } from '../common/Brand';
 
 /* -------------------------------------------------------------------------- */
 /* Data helpers                                                                */
@@ -471,53 +472,207 @@ export const StageDownload: React.FC<{ href: string }> = ({ href }) => (
   </a>
 );
 
-export const StageLoading: React.FC<{ title: string; description: string; ratio: string }> = ({
-  title,
-  description,
-  ratio,
-}) => {
+function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  if (mins === 0) return `${rem}s`;
+  return `${mins}m ${String(rem).padStart(2, '0')}s`;
+}
+
+export const StageLoading: React.FC<{
+  title: string;
+  description: string;
+  ratio: string;
+  job?: Job | null;
+}> = ({ title, ratio, job }) => {
   const [elapsed, setElapsed] = useState(0);
+  const mountStartRef = useRef<number>(Date.now());
+  const maxProgressRef = useRef<number>(0);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    mountStartRef.current = Date.now();
+    maxProgressRef.current = 0;
+  }, [job?.job_id]);
 
-  const clock = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+  useEffect(() => {
+    const startMs = job?.started_at ? new Date(job.started_at).getTime() : mountStartRef.current;
+    const tick = () => {
+      setElapsed(Math.max(0, (Date.now() - startMs) / 1000));
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [job?.job_id, job?.started_at]);
+
+  const elapsedSec = Math.floor(elapsed);
+  const clock = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+
+  const estimated =
+    typeof job?.estimated_seconds === 'number' && job.estimated_seconds > 0
+      ? job.estimated_seconds
+      : 35;
+
+  // Smooth curve: linear up to ~75% of estimated time, then eases smoothly toward 92%.
+  const timeRatio = elapsed / estimated;
+  const smoothEstimate =
+    timeRatio <= 0.75
+      ? timeRatio * 88
+      : 66 + (1 - Math.exp(-(timeRatio - 0.75) * 2.2)) * 26;
+
+  const backendProgress =
+    typeof job?.progress === 'number' && job.progress > 0 ? job.progress : 0;
+
+  const rawProgress = job?.status === 'COMPLETED'
+    ? 100
+    : Math.max(backendProgress, smoothEstimate);
+
+  // Never move backwards.
+  const clamped = Math.min(job?.status === 'COMPLETED' ? 100 : 94, Math.max(2, rawProgress));
+  if (clamped > maxProgressRef.current) {
+    maxProgressRef.current = clamped;
+  }
+  const progress = Math.round(maxProgressRef.current);
+
+  const remaining = Math.max(0, Math.round(estimated - elapsed));
+  const etaLabel =
+    job?.status === 'COMPLETED'
+      ? 'Done'
+      : remaining <= 2
+        ? 'Finalizing...'
+        : `~${formatDuration(remaining)} left`;
+
+  const stageLabel = job?.stage || title;
+
+  const lowerStage = stageLabel.toLowerCase();
+  const activeStep =
+    job?.status === 'COMPLETED'
+      ? 4
+      : lowerStage.includes('finaliz') || lowerStage.includes('saving') || progress >= 92
+        ? 3
+        : lowerStage.includes('render') || lowerStage.includes('submitting') || progress >= 12
+          ? 2
+          : lowerStage.includes('upload') || progress >= 6
+            ? 1
+            : 0;
+
+  const steps = ['Prepare', 'Upload', 'Render', 'Save'];
 
   return (
     <div
-      className="relative overflow-hidden rounded-3xl flex items-center justify-center text-center"
+      className="relative overflow-hidden rounded-[22px] flex items-center justify-center text-center border"
       style={{
         aspectRatio: ratio,
         height: '100%',
         maxWidth: '100%',
-        backgroundColor: 'rgba(150,170,255,0.07)',
+        borderColor: 'rgba(255, 255, 255, 0.08)',
+        background: 'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(255, 255, 255, 0.045) 0%, rgba(16, 18, 24, 0.96) 65%, rgba(10, 11, 15, 0.98) 100%)',
+        boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
       }}
       role="status"
       aria-live="polite"
     >
+      {/* Subtle ambient shimmer */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 animate-shimmer"
-        style={{ background: 'linear-gradient(100deg, transparent 20%, rgba(150,170,255,0.16) 50%, transparent 80%)' }}
+        className="pointer-events-none absolute inset-0 animate-shimmer opacity-20"
+        style={{ background: 'linear-gradient(110deg, transparent 32%, rgba(255,255,255,0.07) 50%, transparent 68%)' }}
       />
-      <div className="relative flex flex-col items-center gap-3 p-6">
-        <Spinner size={30} />
-        <div className="space-y-1">
-          <span className="block text-sm font-bold" style={{ color: STAGE_TEXT }}>
-            {title}
+
+      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-6 px-6 py-8">
+        {/* Progress ring with centered brand mark */}
+        <div className="relative flex h-20 w-20 items-center justify-center">
+          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
+            <circle
+              cx="40"
+              cy="40"
+              r="35"
+              fill="none"
+              stroke="rgba(255,255,255,0.09)"
+              strokeWidth="3"
+            />
+            <circle
+              cx="40"
+              cy="40"
+              r="35"
+              fill="none"
+              stroke="#eef2ff"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray={2 * Math.PI * 35}
+              strokeDashoffset={2 * Math.PI * 35 * (1 - progress / 100)}
+              style={{ transition: 'stroke-dashoffset 300ms ease-out' }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex items-center justify-center gearone-glow-pulse">
+            <BrandMark size={30} />
+          </div>
+        </div>
+
+        {/* Stage title + large percentage */}
+        <div className="space-y-1.5">
+          <div
+            className="text-2xl font-bold tracking-tight tabular-nums"
+            style={{ color: '#f8fafc', fontFamily: "'Manrope', 'Inter', system-ui, sans-serif" }}
+          >
+            {progress}%
+          </div>
+          <div className="text-sm font-medium" style={{ color: '#cbd5e1' }}>
+            {stageLabel}
+          </div>
+        </div>
+
+        {/* Clean 4-step pipeline indicator */}
+        <div className="flex w-full items-center gap-1.5" aria-label="Generation progress steps">
+          {steps.map((label, idx) => {
+            const done = idx < activeStep;
+            const current = idx === activeStep;
+            return (
+              <div key={label} className="flex flex-1 flex-col items-center gap-1.5">
+                <div
+                  className={`h-1 w-full rounded-full transition-colors duration-300 ${
+                    current ? 'animate-pulse' : ''
+                  }`}
+                  style={{
+                    backgroundColor: done
+                      ? '#eef2ff'
+                      : current
+                        ? 'rgba(238, 242, 255, 0.55)'
+                        : 'rgba(255, 255, 255, 0.1)',
+                  }}
+                />
+                <span
+                  className="text-[10px] font-medium tracking-wide"
+                  style={{
+                    color: done || current ? '#e2e8f0' : '#64748b',
+                  }}
+                >
+                  {label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Calm metadata row */}
+        <div
+          className="flex items-center gap-3 text-[11px] font-medium tabular-nums"
+          style={{ color: '#94a3b8' }}
+        >
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1"
+            style={{ backgroundColor: 'rgba(255, 255, 255, 0.05)' }}
+          >
+            <Clock size={11} />
+            {clock}
           </span>
-          <span className="block text-xs" style={{ color: STAGE_MUTED }}>
-            {description}
+          <span
+            className="inline-flex items-center rounded-full px-2.5 py-1"
+            style={{ backgroundColor: 'rgba(255, 255, 255, 0.05)' }}
+          >
+            {etaLabel}
           </span>
         </div>
-        <span
-          className="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold"
-          style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: STAGE_MUTED }}
-        >
-          {clock}
-        </span>
       </div>
     </div>
   );

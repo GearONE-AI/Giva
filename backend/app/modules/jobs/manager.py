@@ -9,6 +9,13 @@ from app.modules.jobs.schemas import Job
 from app.core.config import settings
 
 
+DEFAULT_ESTIMATED_SECONDS: dict[str, int] = {
+    "image-generation": 35,
+    "image-edit": 45,
+    "video-generation": 180,
+}
+
+
 class JobManager:
     def __init__(self):
         self._jobs: dict[str, Job] = {}
@@ -100,10 +107,51 @@ class JobManager:
         self._save()
         return job
 
+    def delete(self, job_id: str) -> dict:
+        with self._lock:
+            if job_id not in self._jobs:
+                raise NotFoundException(f"Job '{job_id}' was not found")
+            del self._jobs[job_id]
+
+        files_removed = 0
+        generated_dir = self._state_path.parent / "generated"
+        for subdir in ("images", "videos"):
+            target_dir = generated_dir / subdir
+            if not target_dir.exists():
+                continue
+            for file_path in target_dir.glob(f"{job_id}_*"):
+                if file_path.is_file():
+                    file_path.unlink(missing_ok=True)
+                    files_removed += 1
+
+        self._save()
+        return {"deleted": True, "job_id": job_id, "files_removed": files_removed}
+
+    def estimate_duration(self, job_type: str) -> int:
+        with self._lock:
+            samples: list[float] = []
+            for job in self._jobs.values():
+                if (
+                    job.status == "COMPLETED"
+                    and job.job_type == job_type
+                    and job.started_at is not None
+                    and job.completed_at is not None
+                ):
+                    duration = (job.completed_at - job.started_at).total_seconds()
+                    if 2 <= duration <= 3600:
+                        samples.append(duration)
+        if samples:
+            recent = samples[-10:]
+            return max(5, int(round(sum(recent) / len(recent))))
+        return DEFAULT_ESTIMATED_SECONDS.get(job_type, 45)
+
     def complete(self, job_id: str, result: dict) -> Job:
         job = self.get(job_id)
         job.status = "COMPLETED"
         job.completed_at = datetime.now(timezone.utc)
+        job.progress = 100
+        job.eta_seconds = 0
+        job.stage = "Completed"
         job.result = result
         self._save()
         return job
@@ -114,10 +162,42 @@ class JobManager:
         self._save()
         return job
 
+    def update_progress(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        progress: int | None = None,
+        stage: str | None = None,
+        estimated_seconds: int | None = None,
+        eta_seconds: int | None = None,
+        started_at: datetime | None = None,
+        job_type: str | None = None,
+    ) -> Job:
+        job = self.get(job_id)
+        if status is not None:
+            job.status = status
+        if progress is not None:
+            job.progress = max(0, min(100, int(progress)))
+        if stage is not None:
+            job.stage = stage
+        if estimated_seconds is not None:
+            job.estimated_seconds = max(1, int(estimated_seconds))
+        if eta_seconds is not None:
+            job.eta_seconds = max(0, int(eta_seconds))
+        if started_at is not None:
+            job.started_at = started_at
+        if job_type is not None:
+            job.job_type = job_type
+        self._save()
+        return job
+
     def fail(self, job_id: str, error: str) -> Job:
         job = self.get(job_id)
         job.status = "FAILED"
         job.completed_at = datetime.now(timezone.utc)
+        job.eta_seconds = None
+        job.stage = "Failed"
         job.error = error
         self._save()
         return job

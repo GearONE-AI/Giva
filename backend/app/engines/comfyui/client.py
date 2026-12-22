@@ -85,5 +85,37 @@ class ComfyUIClient:
             raise RuntimeError(f"ComfyUI did not return an uploaded image name: {payload}")
         return uploaded_name
 
+    async def upload_image_bytes(
+        self,
+        content: bytes,
+        filename: str,
+        content_type: str,
+    ) -> str:
+        if content_type not in ("image/jpeg", "image/png", "image/webp"):
+            raise RuntimeError(f"Unsupported image content type: {content_type or 'unknown'}")
+        if len(content) > 20 * 1024 * 1024:
+            raise RuntimeError("Uploaded image exceeds the 20 MB upload limit")
+
+        extension = {
+            "image/jpeg": "jpg",
+            "image/png": "png",
+            "image/webp": "webp",
+        }[content_type]
+        safe_name = f"giva-image-{secrets.token_hex(8)}.{extension}"
+
+        async with httpx.AsyncClient(timeout=60) as client:
+            upload = await client.post(
+                f"{self.base_url}/upload/image",
+                data={"overwrite": "true", "type": "input"},
+                files={"image": (safe_name, content, content_type)},
+            )
+            upload.raise_for_status()
+            payload = upload.json()
+
+        uploaded_name = payload.get("name")
+        if not uploaded_name:
+            raise RuntimeError(f"ComfyUI did not return an uploaded image name: {payload}")
+        return uploaded_name
+
 
 comfyui_client = ComfyUIClient()

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ImagePlus, WandSparkles, Ban } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ImagePlus, SlidersHorizontal, Upload, WandSparkles, X } from 'lucide-react';
 import { api } from '../api';
 import { useSettings, type ImageModel, type ImageSize } from '../settings';
 import {
@@ -45,8 +45,11 @@ export default function ImageStudio() {
   const { imageModel: model, imageSize: size, imageNegativePrompt: negativePrompt } = settings;
 
   const [prompt, setPrompt] = useState('');
-  const [showNegative, setShowNegative] = useState(negativePrompt.length > 0);
+  const [showOptions, setShowOptions] = useState(negativePrompt.length > 0);
   const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [refFile, setRefFile] = useState<File | null>(null);
+  const [refPreview, setRefPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { job, loading, error, start } = useGenerationJob();
   const history = useRecentMedia('image');
@@ -56,11 +59,36 @@ export default function ImageStudio() {
   const failed = !selected && (job?.status === 'FAILED' || Boolean(error));
   const status = selected ? 'COMPLETED' : job?.status ?? (error ? 'FAILED' : null);
 
+  function handlePickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (refPreview) URL.revokeObjectURL(refPreview);
+    setRefFile(file);
+    setRefPreview(URL.createObjectURL(file));
+    e.target.value = '';
+  }
+
+  function clearRefFile() {
+    if (refPreview) URL.revokeObjectURL(refPreview);
+    setRefFile(null);
+    setRefPreview(null);
+  }
+
   function generate() {
     const text = prompt.trim();
     if (!text || loading) return;
     setSelected(null);
     const dimension = Number(size);
+    if (refFile) {
+      const formData = new FormData();
+      formData.append('image', refFile);
+      formData.append('prompt', text);
+      formData.append('width', String(dimension));
+      formData.append('height', String(dimension));
+      formData.append('seed', '-1');
+      void start(() => api.editImage(formData), history.add);
+      return;
+    }
     void start(
       () =>
         api.createImage({
@@ -126,7 +154,8 @@ export default function ImageStudio() {
             <StageLoading
               ratio="1 / 1"
               title="Rendering image"
-              description="The local GPU worker is processing your prompt."
+              description="GearONE local GPU worker is crafting your visual."
+              job={job}
             />
           )}
         </Stage>
@@ -144,23 +173,81 @@ export default function ImageStudio() {
           submitIcon={<WandSparkles size={16} />}
           chips={
             <>
-              <ChipGroup label="Model" options={MODEL_OPTIONS} value={model} onChange={(v) => update({ imageModel: v })} />
-              <ChipGroup label="Size" options={SIZE_OPTIONS} value={size} onChange={(v) => update({ imageSize: v })} />
-              <ToggleChip active={showNegative} onClick={() => setShowNegative((v) => !v)} icon={<Ban size={13} />}>
-                Negative prompt
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handlePickFile}
+              />
+              <ToggleChip
+                active={Boolean(refFile)}
+                onClick={() => fileInputRef.current?.click()}
+                icon={<Upload size={13} />}
+              >
+                {refFile ? 'Change image' : 'Upload image'}
+              </ToggleChip>
+              <ChipGroup
+                label="Size"
+                options={SIZE_OPTIONS}
+                value={size}
+                onChange={(v) => update({ imageSize: v })}
+              />
+              <ToggleChip
+                active={showOptions || negativePrompt.length > 0}
+                onClick={() => setShowOptions((v) => !v)}
+                icon={<SlidersHorizontal size={13} />}
+              >
+                Options
               </ToggleChip>
             </>
           }
           extras={
-            showNegative && (
-              <ExtraField
-                label="Avoid"
-                value={negativePrompt}
-                onChange={(v) => update({ imageNegativePrompt: v })}
-                placeholder="blurry, low quality, watermark..."
-                maxLength={1000}
-              />
-            )
+            <>
+              {refPreview && refFile && (
+                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-2">
+                  <img
+                    src={refPreview}
+                    alt="Reference preview"
+                    className="h-12 w-12 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <div className="truncate font-medium text-white/90">{refFile.name}</div>
+                    <div className="text-white/50">Reference image for editing</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearRefFile}
+                    className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
+                    aria-label="Remove reference image"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+              {showOptions && (
+                <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Model quality
+                    </span>
+                    <ChipGroup
+                      label="Model"
+                      options={MODEL_OPTIONS}
+                      value={model}
+                      onChange={(v) => update({ imageModel: v })}
+                    />
+                  </div>
+                  <ExtraField
+                    label="Negative prompt"
+                    value={negativePrompt}
+                    onChange={(v) => update({ imageNegativePrompt: v })}
+                    placeholder="blurry, low quality, watermark..."
+                    maxLength={1000}
+                  />
+                </div>
+              )}
+            </>
           }
         />
       }

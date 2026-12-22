@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Play,
   RefreshCw,
+  Trash2,
   Video as VideoIcon,
 } from 'lucide-react';
 import { api, apiUrl, type Job } from '../api';
@@ -17,7 +18,7 @@ import { Badge } from '../components/common/Badge';
 import { Button, IconButton } from '../components/common/Button';
 import { EmptyState } from '../components/common/EmptyState';
 import { Spinner } from '../components/common/Loading';
-import { Modal } from '../components/common/Modal';
+import { ConfirmDialog, Modal } from '../components/common/Modal';
 import { SegmentedControl } from '../components/common/Tabs';
 
 type AssetKind = 'image' | 'video';
@@ -75,6 +76,9 @@ export default function AssetsPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<Asset | null>(null);
   const [copied, setCopied] = useState(false);
+  const [assetToDelete, setAssetToDelete] = useState<Asset | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -110,6 +114,38 @@ export default function AssetsPage() {
     navigator.clipboard.writeText(id);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const closeModal = () => {
+    setSelected(null);
+  };
+
+  const requestDelete = (asset: Asset) => {
+    setDeleteError(null);
+    setAssetToDelete(asset);
+  };
+
+  const closeConfirmDialog = () => {
+    if (deleting) return;
+    setAssetToDelete(null);
+    setDeleteError(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!assetToDelete) return;
+    const targetId = assetToDelete.id;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteJob(targetId);
+      setAssets((prev) => prev.filter((item) => item.id !== targetId));
+      setAssetToDelete(null);
+      if (selected?.id === targetId) setSelected(null);
+    } catch {
+      setDeleteError('Failed to delete asset. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -206,6 +242,18 @@ export default function AssetsPage() {
                     </div>
                   </>
                 )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    requestDelete(asset);
+                  }}
+                  aria-label="Delete asset"
+                  title="Delete asset"
+                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
               <div className="px-3 py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -228,7 +276,7 @@ export default function AssetsPage() {
 
       <Modal
         isOpen={selected !== null}
-        onClose={() => setSelected(null)}
+        onClose={closeModal}
         title={selected?.kind === 'video' ? 'Video' : 'Image'}
         subtitle={selected ? formatTimestamp(selected.createdAt) : undefined}
         maxWidth="2xl"
@@ -272,15 +320,38 @@ export default function AssetsPage() {
                   {copied ? <Check size={12} style={{ color: colors.success }} /> : <Copy size={12} />}
                 </IconButton>
               </div>
-              <a href={selected.url} download target="_blank" rel="noopener noreferrer">
-                <Button variant="primary" size="sm" leftIcon={<Download size={14} />}>
-                  Download
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Trash2 size={14} />}
+                  onClick={() => requestDelete(selected)}
+                >
+                  Delete
                 </Button>
-              </a>
+                <a href={selected.url} download target="_blank" rel="noopener noreferrer">
+                  <Button variant="primary" size="sm" leftIcon={<Download size={14} />}>
+                    Download
+                  </Button>
+                </a>
+              </div>
             </div>
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        isOpen={assetToDelete !== null}
+        onClose={closeConfirmDialog}
+        onConfirm={handleConfirmDelete}
+        title="Delete asset"
+        description="This will permanently delete this asset and its generated file. This action cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        error={deleteError}
+      />
     </div>
   );
 }
