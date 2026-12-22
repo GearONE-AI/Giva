@@ -44,7 +44,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <Button
             variant={variant}
             size="sm"
-            loading={loading}
+            isLoading={loading}
             onClick={onConfirm}
           >
             {confirmLabel}
@@ -59,7 +59,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </p>
         )}
         {error && (
-          <p className="text-xs" style={{ color: colors.error }}>
+          <p className="text-xs" style={{ color: colors.danger }}>
             {error}
           </p>
         )}
