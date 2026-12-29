@@ -636,6 +636,28 @@ docker compose logs ngrok
 
 The ngrok endpoint forwards to the local frontend, which proxies `/api` and `/storage` requests to the Docker backend.
 
+### Automatic startup on Windows
+
+After configuring `.env`, install a Windows Startup-folder shortcut that starts Ollama, Comfy Desktop, Docker, Giva, and ngrok after logon:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-startup.ps1
+```
+
+Startup output is written to `scripts/startup.log`.
+
+To remove the startup shortcut:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-startup.ps1 -Uninstall
+```
+
+You can also start everything immediately without installing the task:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-local.ps1
+```
+
 ---
 
 # 12. Development Roadmap

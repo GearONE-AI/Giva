@@ -87,7 +87,7 @@ class ComfyUIAdapter:
                         if not output:
                             raise RuntimeError("ComfyUI completed without a video output")
                         jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
-                        return await self._save_output(job_id, prompt_id, output)
+                        return await self._save_output(job_id, prompt_id, output, prompt=request.prompt)
                 await asyncio.sleep(2)
 
             raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
@@ -138,7 +138,7 @@ class ComfyUIAdapter:
                         if not output:
                             raise RuntimeError("ComfyUI completed without a video output")
                         jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
-                        return await self._save_output(job_id, prompt_id, output)
+                        return await self._save_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
                 await asyncio.sleep(2)
 
             raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
@@ -156,7 +156,13 @@ class ComfyUIAdapter:
                     return items[0]
         return None
 
-    async def _save_output(self, job_id: str, prompt_id: str, output: dict) -> dict:
+    async def _save_output(
+        self,
+        job_id: str,
+        prompt_id: str,
+        output: dict,
+        prompt: str | None = None,
+    ) -> dict:
         content = await self.client.download_output(output)
         output_dir = Path(settings.storage_dir) / "generated" / "videos"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -169,6 +175,8 @@ class ComfyUIAdapter:
             "output": f"/api/v1/videos/output/{job_id}",
             "prompt_id": prompt_id,
         }
+        if prompt:
+            result["prompt"] = prompt
         jobs.complete(job_id, result)
         return result
 
@@ -199,7 +207,7 @@ class ComfyUIAdapter:
                         if not output:
                             raise RuntimeError("ComfyUI completed without an image output")
                         jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving image output")
-                        return await self._save_image_output(job_id, prompt_id, output)
+                        return await self._save_image_output(job_id, prompt_id, output, prompt=request.prompt)
                 await asyncio.sleep(2)
 
             raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
@@ -216,7 +224,13 @@ class ComfyUIAdapter:
                 return items[0]
         return None
 
-    async def _save_image_output(self, job_id: str, prompt_id: str, output: dict) -> dict:
+    async def _save_image_output(
+        self,
+        job_id: str,
+        prompt_id: str,
+        output: dict,
+        prompt: str | None = None,
+    ) -> dict:
         content = await self.client.download_output(output)
         output_dir = Path(settings.storage_dir) / "generated" / "images"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -229,6 +243,8 @@ class ComfyUIAdapter:
             "output": f"/api/v1/images/output/{job_id}",
             "prompt_id": prompt_id,
         }
+        if prompt:
+            result["prompt"] = prompt
         jobs.complete(job_id, result)
         return result
 
@@ -274,7 +290,7 @@ class ComfyUIAdapter:
                         if not output:
                             raise RuntimeError("ComfyUI completed without an image output")
                         jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving edited image")
-                        return await self._save_image_output(job_id, prompt_id, output)
+                        return await self._save_image_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
                 await asyncio.sleep(2)
 
             raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")

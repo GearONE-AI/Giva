@@ -71,9 +71,10 @@ class JobManager:
             )
         self._save()
 
-    def create(self, result: dict | None = None) -> Job:
+    def create(self, result: dict | None = None, user_id: str | None = None) -> Job:
         job = Job(
             job_id=f"job_{uuid4().hex}",
+            user_id=user_id,
             status="QUEUED",
             created_at=datetime.now(timezone.utc),
             result=result,
@@ -83,6 +84,13 @@ class JobManager:
         self._save()
         return job
 
+    def set_owner(self, job_id: str, user_id: str | None) -> Job:
+        job = self.get(job_id)
+        if user_id:
+            job.user_id = user_id
+            self._save()
+        return job
+
     def get(self, job_id: str) -> Job:
         with self._lock:
             job = self._jobs.get(job_id)
@@ -90,10 +98,13 @@ class JobManager:
             raise NotFoundException(f"Job '{job_id}' was not found")
         return job
 
-    def list(self) -> list[Job]:
+    def list(self, user_id: str | None = None) -> list[Job]:
         with self._lock:
+            items = self._jobs.values()
+            if user_id is not None:
+                items = [job for job in items if job.user_id == user_id]
             return sorted(
-                self._jobs.values(),
+                items,
                 key=lambda job: job.created_at,
                 reverse=True,
             )

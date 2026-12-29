@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Clock, Copy, Download, Play } from 'lucide-react';
 import { api, apiUrl, type Job } from '../../api';
+import { MediaImage, MediaVideo } from '../common/MediaVideo';
 import { useTheme } from '../../theme';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
@@ -81,12 +82,62 @@ const POLL_INTERVAL_MS = 2000;
 const MAX_POLLS = 900;
 const MAX_POLL_FAILURES = 3;
 
-/** Creates a job and polls it to completion. Stale runs are ignored, and polling stops on unmount. */
-export function useGenerationJob() {
+/** Creates a job and polls it to completion. Stale runs are ignored, and polling stops on unmount.
+ *  When `resumeKind` is provided, active jobs of that kind are automatically resumed after tab switches or reloads. */
+export function useGenerationJob(resumeKind?: MediaKind) {
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const runRef = useRef(0);
+
+  const storageKey = resumeKind ? `giva_active_job_${resumeKind}` : null;
+
+  const saveActiveId = useCallback(
+    (id: string | null) => {
+      if (!storageKey) return;
+      try {
+        if (id) window.localStorage.setItem(storageKey, id);
+        else window.localStorage.removeItem(storageKey);
+      } catch {
+        // Ignore storage errors (private browsing / quota).
+      }
+    },
+    [storageKey],
+  );
+
+  const pollJob = useCallback(
+    async (jobId: string, run: number, onComplete?: (job: Job) => void) => {
+      const active = () => run === runRef.current;
+      let finished = false;
+      let failures = 0;
+
+      for (let attempt = 0; attempt < MAX_POLLS && !finished; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, POLL_INTERVAL_MS));
+        if (!active()) return;
+        try {
+          const status = await api.getJob(jobId);
+          if (!active()) return;
+          failures = 0;
+          setJob(status);
+          if (status.status === 'COMPLETED') {
+            finished = true;
+            saveActiveId(null);
+            onComplete?.(status);
+          } else if (status.status === 'FAILED') {
+            finished = true;
+            saveActiveId(null);
+          }
+        } catch {
+          failures += 1;
+          if (failures >= MAX_POLL_FAILURES) throw new Error('polling failed');
+        }
+      }
+      if (!finished && active()) {
+        setError('This is taking longer than expected. Check the Job Queue for progress.');
+      }
+    },
+    [saveActiveId],
+  );
 
   useEffect(() => {
     return () => {
@@ -94,47 +145,89 @@ export function useGenerationJob() {
     };
   }, []);
 
-  const start = useCallback(async (create: () => Promise<Job>, onComplete?: (job: Job) => void) => {
-    const run = ++runRef.current;
-    const active = () => run === runRef.current;
-    setLoading(true);
-    setError('');
-    setJob(null);
+  // Resume an in-flight job when returning to this studio tab or reloading the page.
+  useEffect(() => {
+    if (!resumeKind) return;
+    let cancelled = false;
 
-    try {
-      const created = await create();
-      if (!active()) return;
-      if (!created?.job_id) throw new Error('missing job');
-      setJob(created);
-
-      let finished = false;
-      let failures = 0;
-      for (let attempt = 0; attempt < MAX_POLLS && !finished; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, POLL_INTERVAL_MS));
-        if (!active()) return;
-        try {
-          const status = await api.getJob(created.job_id);
-          if (!active()) return;
-          failures = 0;
-          setJob(status);
-          if (status.status === 'COMPLETED') {
-            finished = true;
-            onComplete?.(status);
-          } else if (status.status === 'FAILED') {
-            finished = true;
+    const resume = async () => {
+      let targetJob: Job | null = null;
+      try {
+        const storedId = storageKey ? window.localStorage.getItem(storageKey) : null;
+        if (storedId) {
+          const candidate = await api.getJob(storedId);
+          if (candidate.status !== 'COMPLETED' && candidate.status !== 'FAILED') {
+            targetJob = candidate;
+          } else {
+            saveActiveId(null);
           }
+        }
+      } catch {
+        saveActiveId(null);
+      }
+
+      if (!targetJob) {
+        try {
+          const response = await api.jobs();
+          const activeJobs = response.data
+            .filter((item) => {
+              if (item.status === 'COMPLETED' || item.status === 'FAILED') return false;
+              const type = (item.job_type ?? '').toLowerCase();
+              return type.includes(resumeKind);
+            })
+            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+          targetJob = activeJobs[0] ?? null;
         } catch {
-          failures += 1;
-          if (failures >= MAX_POLL_FAILURES) throw new Error('polling failed');
+          return;
         }
       }
-      if (!finished && active()) setError('This is taking longer than expected. Check the Job Queue for progress.');
-    } catch {
-      if (active()) setError('The request could not be completed. Check the gateway connection and try again.');
-    } finally {
-      if (active()) setLoading(false);
-    }
-  }, []);
+
+      if (cancelled || !targetJob) return;
+      const run = ++runRef.current;
+      setJob(targetJob);
+      setLoading(true);
+      setError('');
+      saveActiveId(targetJob.job_id);
+      try {
+        await pollJob(targetJob.job_id, run);
+      } catch {
+        if (run === runRef.current) {
+          setError('The request could not be completed. Check the gateway connection and try again.');
+        }
+      } finally {
+        if (run === runRef.current) setLoading(false);
+      }
+    };
+
+    resume();
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeKind, storageKey, saveActiveId, pollJob]);
+
+  const start = useCallback(
+    async (create: () => Promise<Job>, onComplete?: (job: Job) => void) => {
+      const run = ++runRef.current;
+      const active = () => run === runRef.current;
+      setLoading(true);
+      setError('');
+      setJob(null);
+
+      try {
+        const created = await create();
+        if (!active()) return;
+        if (!created?.job_id) throw new Error('missing job');
+        saveActiveId(created.job_id);
+        setJob(created);
+        await pollJob(created.job_id, run, onComplete);
+      } catch {
+        if (active()) setError('The request could not be completed. Check the gateway connection and try again.');
+      } finally {
+        if (active()) setLoading(false);
+      }
+    },
+    [pollJob, saveActiveId],
+  );
 
   return { job, loading, error, start };
 }
@@ -262,7 +355,7 @@ export const StudioHero: React.FC<{
           }}
         >
           {item.kind === 'video' ? (
-            <video
+            <MediaVideo
               src={item.mediaUrl}
               muted
               loop
@@ -272,7 +365,7 @@ export const StudioHero: React.FC<{
               className="w-full h-full object-cover"
             />
           ) : (
-            <img src={item.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+            <MediaImage src={item.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
           )}
         </div>
       ))}
@@ -560,36 +653,26 @@ export const StageLoading: React.FC<{
 
   return (
     <div
-      className="relative overflow-hidden rounded-[22px] flex items-center justify-center text-center border"
+      className="relative flex items-center justify-center text-center"
       style={{
         aspectRatio: ratio,
         height: '100%',
         maxWidth: '100%',
-        borderColor: 'rgba(255, 255, 255, 0.08)',
-        background: 'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(255, 255, 255, 0.045) 0%, rgba(16, 18, 24, 0.96) 65%, rgba(10, 11, 15, 0.98) 100%)',
-        boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
       }}
       role="status"
       aria-live="polite"
     >
-      {/* Subtle ambient shimmer */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 animate-shimmer opacity-20"
-        style={{ background: 'linear-gradient(110deg, transparent 32%, rgba(255,255,255,0.07) 50%, transparent 68%)' }}
-      />
-
-      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-6 px-6 py-8">
+      <div className="relative z-10 flex w-full max-w-[380px] flex-col items-center gap-6 px-6 py-8">
         {/* Progress ring with centered brand mark */}
-        <div className="relative flex h-20 w-20 items-center justify-center">
-          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
+        <div className="relative flex h-28 w-28 items-center justify-center">
+          <svg className="h-28 w-28 -rotate-90 overflow-visible" viewBox="0 0 80 80" aria-hidden="true">
             <circle
               cx="40"
               cy="40"
               r="35"
               fill="none"
-              stroke="rgba(255,255,255,0.09)"
-              strokeWidth="3"
+              stroke="rgba(255,255,255,0.14)"
+              strokeWidth="2.5"
             />
             <circle
               cx="40"
@@ -597,27 +680,27 @@ export const StageLoading: React.FC<{
               r="35"
               fill="none"
               stroke="#eef2ff"
-              strokeWidth="3"
+              strokeWidth="2.5"
               strokeLinecap="round"
               strokeDasharray={2 * Math.PI * 35}
               strokeDashoffset={2 * Math.PI * 35 * (1 - progress / 100)}
               style={{ transition: 'stroke-dashoffset 300ms ease-out' }}
             />
           </svg>
-          <div className="absolute inset-0 flex items-center justify-center gearone-glow-pulse">
-            <BrandMark size={30} />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <BrandMark size={48} animated />
           </div>
         </div>
 
         {/* Stage title + large percentage */}
         <div className="space-y-1.5">
           <div
-            className="text-2xl font-bold tracking-tight tabular-nums"
+            className="text-3xl font-semibold tracking-tight tabular-nums"
             style={{ color: '#f8fafc', fontFamily: "'Manrope', 'Inter', system-ui, sans-serif" }}
           >
             {progress}%
           </div>
-          <div className="text-sm font-medium" style={{ color: '#cbd5e1' }}>
+          <div className="text-sm font-medium tracking-wide" style={{ color: 'rgba(226, 232, 240, 0.82)' }}>
             {stageLabel}
           </div>
         </div>
@@ -699,6 +782,7 @@ export const Composer: React.FC<{
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onPasteImage?: (file: File) => void;
   placeholder: string;
   loading: boolean;
   disabled?: boolean;
@@ -706,9 +790,39 @@ export const Composer: React.FC<{
   submitIcon: React.ReactNode;
   chips: React.ReactNode;
   extras?: React.ReactNode;
-}> = ({ label, value, onChange, onSubmit, placeholder, loading, disabled, submitLabel, submitIcon, chips, extras }) => {
+}> = ({
+  label,
+  value,
+  onChange,
+  onSubmit,
+  onPasteImage,
+  placeholder,
+  loading,
+  disabled,
+  submitLabel,
+  submitIcon,
+  chips,
+  extras,
+}) => {
   const { colors, mode } = useTheme();
   const isDark = mode === 'dark';
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onPasteImage) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          onPasteImage(file);
+          return;
+        }
+      }
+    }
+  };
 
   return (
     <div
@@ -730,6 +844,7 @@ export const Composer: React.FC<{
         maxLength={2000}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={handlePaste}
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -823,8 +938,8 @@ export const ToggleChip: React.FC<{
       aria-pressed={active}
       className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold cursor-pointer transition-colors hover:brightness-125"
       style={{
-        backgroundColor: active ? colors.accentSoft : colors.secondarySoft,
-        color: active ? colors.accent : colors.textSecondary,
+        backgroundColor: active ? '#f5f7fa' : colors.secondarySoft,
+        color: active ? '#0b0e14' : colors.textSecondary,
       }}
     >
       {icon}
@@ -890,10 +1005,10 @@ export const HistoryRail: React.FC<{
             }}
           >
             {item.kind === 'image' ? (
-              <img src={item.url} alt="" loading="lazy" className="w-full h-full object-cover" />
+              <MediaImage src={item.url} alt="" loading="lazy" className="w-full h-full object-cover" />
             ) : (
               <>
-                <video
+                <MediaVideo
                   src={item.url}
                   muted
                   playsInline
@@ -934,10 +1049,10 @@ export const RecentStrip: React.FC<{
             style={{ backgroundColor: '#05070d' }}
           >
             {item.kind === 'image' ? (
-              <img src={item.url} alt="" loading="lazy" className="w-full h-full object-cover" />
+              <MediaImage src={item.url} alt="" loading="lazy" className="w-full h-full object-cover" />
             ) : (
               <>
-                <video src={item.url} muted playsInline preload="metadata" className="w-full h-full object-cover pointer-events-none" />
+                <MediaVideo src={item.url} muted playsInline preload="metadata" className="w-full h-full object-cover pointer-events-none" />
                 <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
                   <Play size={16} fill="currentColor" />
                 </span>

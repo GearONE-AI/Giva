@@ -45,7 +45,7 @@ export const Input: React.FC<InputProps> = ({
       )}
 
       <div
-        className={`relative flex items-center w-full rounded-xl transition-all duration-200 border ${
+        className={`relative flex items-center w-full rounded-xl overflow-hidden transition-all duration-200 border ${
           disabled ? 'opacity-50 cursor-not-allowed' : ''
         }`}
         style={{

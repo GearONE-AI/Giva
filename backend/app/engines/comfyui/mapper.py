@@ -94,7 +94,7 @@ def map_video_request(
             secrets.randbits(64) if request.seed < 0 else request.seed
         )
     if "sigmas" in mapped:
-        mapped["sigmas"]["inputs"]["steps"] = max(1, min(100, mapped["sigmas"]["inputs"].get("steps", 20)))
+        mapped["sigmas"]["inputs"]["steps"] = max(1, min(100, request.steps))
     if "cond" in mapped:
         mapped["cond"]["inputs"]["prompt"] = request.prompt
         mapped["cond"]["inputs"]["width"] = width

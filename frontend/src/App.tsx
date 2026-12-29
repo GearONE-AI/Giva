@@ -13,9 +13,37 @@ import SettingsPage from './pages/Settings';
 import ModelsPage from './pages/Models';
 import JobsPage from './pages/Jobs';
 import ApiPage from './pages/Api';
+import AuthPage from './pages/Auth';
+
+function hasAccessToken(): boolean {
+  return Boolean(
+    localStorage.getItem('giva_access_token') || sessionStorage.getItem('giva_access_token')
+  );
+}
 
 function AppContent() {
   const { pathname } = useLocation();
+  const isAuthenticated = hasAccessToken();
+  const isAuthRoute = pathname === '/login' || pathname === '/signup';
+
+  if (isAuthRoute) {
+    if (isAuthenticated) {
+      return <Navigate to="/" replace />;
+    }
+    return (
+      <>
+        <LoadingScreen watchKey={pathname} />
+        <Routes>
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/signup" element={<AuthPage />} />
+        </Routes>
+      </>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
 
   return (
     <>

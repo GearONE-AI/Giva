@@ -1,7 +1,8 @@
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pathlib import Path
 
+from app.api.dependencies.supabase_auth import get_optional_user_id
 from app.core.config import settings
 from app.engines.comfyui.adapter import comfyui_adapter
 from app.modules.jobs.manager import jobs
@@ -32,8 +33,14 @@ async def complete_video_reference_job(
 
 
 @router.post("/videos/generations", status_code=202)
-async def generate_video(request: VideoGenerationRequest, background_tasks: BackgroundTasks):
+async def generate_video(
+    request: VideoGenerationRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str | None = Depends(get_optional_user_id),
+):
     job, result = video_service.create_generation(request)
+    if user_id:
+        jobs.set_owner(job.job_id, user_id)
     background_tasks.add_task(
         complete_video_job,
         job.job_id,
@@ -53,6 +60,7 @@ async def generate_video_from_reference(
     height: int = Form(default=480, ge=64, le=4096),
     seed: int = Form(default=-1),
     steps: int = Form(default=20, ge=1, le=100),
+    user_id: str | None = Depends(get_optional_user_id),
 ):
     if image is None and not image_url:
         raise HTTPException(status_code=400, detail="Provide either an image file or image_url")
@@ -67,7 +75,7 @@ async def generate_video_from_reference(
         "seed": seed,
         "steps": steps,
     }
-    job = jobs.create()
+    job = jobs.create(user_id=user_id)
     background_tasks.add_task(
         complete_video_reference_job,
         job.job_id,

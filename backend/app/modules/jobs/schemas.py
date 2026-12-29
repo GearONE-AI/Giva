@@ -9,6 +9,7 @@ JobStatus = Literal["QUEUED", "VALIDATING", "PROCESSING", "COMPLETED", "FAILED",
 
 class Job(BaseModel):
     job_id: str
+    user_id: str | None = None
     status: JobStatus = "QUEUED"
     created_at: datetime
     started_at: datetime | None = None

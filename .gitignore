@@ -241,3 +241,9 @@ storage/generated/images/*
 !storage/generated/images/.gitkeep
 storage/generated/videos/*
 !storage/generated/videos/.gitkeep
+
+# Local startup automation log
+scripts/startup.log
+
+# Standalone Meshart HTML export
+/meshart/

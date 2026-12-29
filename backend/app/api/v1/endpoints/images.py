@@ -1,10 +1,11 @@
 import mimetypes
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from app.api.dependencies.supabase_auth import get_optional_user_id
 from app.core.config import settings
 from app.engines.comfyui.adapter import comfyui_adapter
 from app.modules.image.schemas import ImageGenerationRequest
@@ -42,8 +43,14 @@ async def run_image_edit_job(
 
 
 @router.post("/images/generations", status_code=202)
-async def generate_image(request: ImageGenerationRequest, background_tasks: BackgroundTasks):
+async def generate_image(
+    request: ImageGenerationRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str | None = Depends(get_optional_user_id),
+):
     job, result = image_service.create_generation(request)
+    if user_id:
+        jobs.set_owner(job.job_id, user_id)
     background_tasks.add_task(
         run_image_generation_job,
         job.job_id,
@@ -66,6 +73,7 @@ async def edit_image(
     sampler_name: str = Form(default="euler"),
     scheduler: str = Form(default="simple"),
     denoise: float = Form(default=1.0, ge=0.0, le=1.0),
+    user_id: str | None = Depends(get_optional_user_id),
 ):
     if image is None and not image_url:
         raise HTTPException(status_code=400, detail="Provide either an image file or image_url")
@@ -84,6 +92,8 @@ async def edit_image(
         "denoise": denoise,
     }
     job, _ = image_service.create_edit({k: v for k, v in payload.items() if k != "image_url" or v})
+    if user_id:
+        jobs.set_owner(job.job_id, user_id)
     background_tasks.add_task(
         run_image_edit_job,
         job.job_id,

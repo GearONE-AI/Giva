@@ -31,20 +31,39 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL as string | undefined
 )?.replace(/\/$/, "") ?? "";
 
-const apiHeaders = (json = false): HeadersInit => ({
-  "ngrok-skip-browser-warning": "true",
-  ...(json ? { "Content-Type": "application/json" } : {}),
-});
+const apiHeaders = (json = false): HeadersInit => {
+  const token =
+    localStorage.getItem("giva_access_token") || sessionStorage.getItem("giva_access_token");
+  return {
+    "ngrok-skip-browser-warning": "true",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
 
 export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   return `${API_BASE_URL}${path}`;
 }
 
+const inFlightGets = new Map<string, Promise<unknown>>();
+
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(apiUrl(path), { headers: apiHeaders() });
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-  return response.json() as Promise<T>;
+  const url = apiUrl(path);
+  const existing = inFlightGets.get(url);
+  if (existing) return existing as Promise<T>;
+
+  const request = fetch(url, { headers: apiHeaders() })
+    .then((response) => {
+      if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+      return response.json() as Promise<T>;
+    })
+    .finally(() => {
+      inFlightGets.delete(url);
+    });
+
+  inFlightGets.set(url, request);
+  return request;
 }
 
 export const api = {
@@ -130,4 +149,127 @@ export const api = {
       headers: apiHeaders(false),
       body: formData,
     }).then((response) => response.json()),
+  auth: {
+    signup: (body: { name?: string; email: string; password: string }) =>
+      postAuthJson<AuthResponse>("/api/v1/auth/signup", body),
+    login: (body: { email: string; password: string }) =>
+      postAuthJson<AuthResponse>("/api/v1/auth/login", body),
+    refresh: (refresh_token: string) =>
+      postAuthJson<AuthResponse>("/api/v1/auth/refresh", { refresh_token }),
+    recover: (email: string) =>
+      postAuthJson<{ ok?: boolean }>("/api/v1/auth/recover", { email }),
+    me: (accessToken: string) =>
+      fetch(apiUrl("/api/v1/auth/me"), {
+        headers: {
+          ...apiHeaders(),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }).then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.detail || `Request failed: ${response.status}`);
+        }
+        return data;
+      }),
+    logout: (accessToken: string) =>
+      fetch(apiUrl("/api/v1/auth/logout"), {
+        method: "POST",
+        headers: {
+          ...apiHeaders(),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }).then(async (response) => {
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.detail || `Request failed: ${response.status}`);
+        }
+        return response.json().catch(() => ({ ok: true }));
+      }),
+  },
+  db: {
+    getProfile: () => dbRequest("GET", "/api/v1/db/profile"),
+    updateProfile: (body: { full_name?: string; avatar_url?: string }) =>
+      dbRequest("PATCH", "/api/v1/db/profile", body),
+    getSettings: () => dbRequest("GET", "/api/v1/db/settings"),
+    saveSettings: (body: {
+      default_chat_model?: string;
+      default_image_model?: string;
+      default_video_model?: string;
+      preferences?: Record<string, unknown>;
+    }) => dbRequest("PUT", "/api/v1/db/settings", body),
+    listApiKeys: () => dbRequest("GET", "/api/v1/db/api-keys"),
+    createApiKey: (name: string) => dbRequest("POST", "/api/v1/db/api-keys", { name }),
+    deleteApiKey: (id: string) => dbRequest("DELETE", `/api/v1/db/api-keys/${id}`),
+    listConversations: () => dbRequest("GET", "/api/v1/db/conversations"),
+    createConversation: (body: { title?: string; model?: string }) =>
+      dbRequest("POST", "/api/v1/db/conversations", body),
+    deleteConversation: (id: string) => dbRequest("DELETE", `/api/v1/db/conversations/${id}`),
+    listMessages: (conversationId: string) =>
+      dbRequest("GET", `/api/v1/db/conversations/${conversationId}/messages`),
+    createMessage: (conversationId: string, body: { role: string; content: string }) =>
+      dbRequest("POST", `/api/v1/db/conversations/${conversationId}/messages`, body),
+    listJobs: (limit = 50) => dbRequest("GET", `/api/v1/db/jobs?limit=${limit}`),
+    createJob: (body: Record<string, unknown>) => dbRequest("POST", "/api/v1/db/jobs", body),
+    updateJob: (jobId: string, body: Record<string, unknown>) =>
+      dbRequest("PATCH", `/api/v1/db/jobs/${jobId}`, body),
+    listUsage: (limit = 100) => dbRequest("GET", `/api/v1/db/usage?limit=${limit}`),
+    recordUsage: (body: {
+      event_type: string;
+      model?: string;
+      tokens_in?: number;
+      tokens_out?: number;
+    }) => dbRequest("POST", "/api/v1/db/usage", body),
+  },
 };
+
+function getStoredAccessToken(): string | null {
+  return (
+    localStorage.getItem("giva_access_token") || sessionStorage.getItem("giva_access_token")
+  );
+}
+
+async function dbRequest<T = any>(
+  method: string,
+  path: string,
+  body?: object
+): Promise<T> {
+  const token = getStoredAccessToken();
+  const response = await fetch(apiUrl(path), {
+    method,
+    headers: {
+      ...apiHeaders(body !== undefined),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || `Request failed: ${response.status}`);
+  }
+  return data as T;
+}
+
+export type AuthResponse = {
+  access_token?: string;
+  refresh_token?: string;
+  token_type?: string;
+  expires_in?: number;
+  user?: {
+    id: string;
+    email?: string;
+    user_metadata?: { full_name?: string };
+  };
+};
+
+async function postAuthJson<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    method: "POST",
+    headers: apiHeaders(true),
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || `Authentication failed: ${response.status}`);
+  }
+  return data as T;
+}

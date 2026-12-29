@@ -1,33 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Layers, Cpu, Server, Sparkles } from 'lucide-react';
-import { api, type Model } from '../api';
-import { useTheme } from '../theme';
-import { DataTable, ColumnDef } from '../components/tables';
-import { Badge } from '../components/common/Badge';
+import React from 'react';
+import { Server } from 'lucide-react';
+import type { Model } from '../../../api';
+import type { ColumnDef } from '../../../components/tables';
+import { Badge } from '../../../components/common/Badge';
+import type { ThemeColors } from '../../../theme';
+import { engineLabel } from '../hooks/useModels';
 
-/** Backend engines are never shown by name; they are presented as platform capabilities. */
-const engineLabel = (engine: string) =>
-  engine === 'ollama' ? 'Language' : engine === 'comfyui' ? 'Media' : 'Platform';
-
-export default function ModelsPage() {
-  const { colors, mode } = useTheme();
-  const isDark = mode === 'dark';
-  const [models, setModels] = useState<Model[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const load = () => {
-    setLoading(true);
-    api.models()
-      .then((response) => setModels(response.data))
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const columns: ColumnDef<Model>[] = [
+export function buildModelColumns(colors: ThemeColors, isDark: boolean): ColumnDef<Model>[] {
+  return [
     {
       key: 'name',
       header: 'Model Name & ID',
@@ -94,28 +74,4 @@ export default function ModelsPage() {
       ),
     },
   ];
-
-  return (
-    <div className="space-y-6">
-      <DataTable
-        title="Model Registry"
-        eyebrow="AI Assets"
-        icon={<Layers size={18} />}
-        columns={columns}
-        data={models}
-        keyExtractor={(m) => m.id}
-        onRefresh={load}
-        isLoading={loading}
-        searchPlaceholder="Filter models by name or engine..."
-        searchFilter={(m, query) =>
-          m.name.toLowerCase().includes(query) ||
-          m.id.toLowerCase().includes(query) ||
-          engineLabel(m.engine).toLowerCase().includes(query) ||
-          m.type.toLowerCase().includes(query)
-        }
-        emptyTitle="No Models Discovered"
-        emptyDescription="Ensure your local services are running with downloaded model weights."
-      />
-    </div>
-  );
 }

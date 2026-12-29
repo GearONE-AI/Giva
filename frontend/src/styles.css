@@ -205,3 +205,15 @@
     animation: none;
   }
 }
+
+/* Keep dark-theme inputs cohesive when the browser autofills credentials */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #15191f inset !important;
+  -webkit-text-fill-color: #f1f3f5 !important;
+  caret-color: #f1f3f5;
+  border-radius: 0;
+  transition: background-color 5000s ease-in-out 0s;
+}

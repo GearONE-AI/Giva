@@ -69,7 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`hidden md:flex flex-col shrink-0 h-screen sticky top-0 z-30 select-none transition-[width] duration-300 border-r ${
-        collapsed ? 'w-[76px]' : 'w-[232px]'
+        collapsed ? 'w-[76px]' : 'w-[232px] lg:w-[248px] xl:w-[264px] 2xl:w-[280px]'
       }`}
       style={{
         backgroundColor: isDark ? colors.surface : '#eef1f4',
@@ -123,13 +123,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer: engine status + settings */}
       <div className="px-3 pb-3 pt-3 space-y-2 border-t" style={{ borderColor: colors.panelBorder }}>
         {!collapsed && (
-          <div className="flex items-center gap-2.5 px-3 py-2">
-            <Cpu size={15} style={{ color: colors.textSecondary }} className="shrink-0" />
-            <div className="min-w-0 leading-tight">
-              <div className="text-[11px] font-semibold" style={{ color: colors.text }}>
+          <div className="flex items-center gap-3 px-3 py-2.5">
+            <Cpu size={18} style={{ color: colors.textSecondary }} className="shrink-0" />
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="text-sm font-medium tracking-tight truncate" style={{ color: colors.text }}>
                 Local engine
               </div>
-              <div className="flex items-center gap-1.5 text-[11px]" style={{ color: colors.textSecondary }}>
+              <div className="flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: colors.textSecondary }}>
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{ backgroundColor: isOperational ? colors.success : colors.danger }}

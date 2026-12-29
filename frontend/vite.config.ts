@@ -8,10 +8,17 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     allowedHosts: [
-      "qualified-kabob-washout.ngrok-free.dev",
+      "clever-tuition-chaps.ngrok-free.dev",
     ],
     proxy: {
-      "/api": "http://backend:8000",
+      "/api": {
+        target: "http://backend:8000",
+        bypass(req) {
+          if (req.headers.accept?.includes("text/html")) {
+            return "/index.html";
+          }
+        },
+      },
       "/storage": "http://backend:8000",
     },
   },

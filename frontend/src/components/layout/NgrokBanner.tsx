@@ -37,9 +37,9 @@ export const NgrokBanner: React.FC = () => {
     <>
       <div
         role="status"
-        className={`mx-3 sm:mx-6 md:mx-8 mt-3 rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 text-sm ${
+        className={`mx-3 sm:mx-6 md:mx-8 mt-3 rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 text-sm relative z-20 ${
           isDark
-            ? 'bg-amber-500/10 border-amber-500/30 text-amber-100'
+            ? 'bg-[#1f1910] border-amber-500/40 text-amber-100'
             : 'bg-amber-50 border-amber-200 text-amber-900'
         }`}
       >
@@ -61,9 +61,9 @@ export const NgrokBanner: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowWhyModal(true)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors border ${
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors border cursor-pointer ${
               isDark
-                ? 'border-amber-400/30 text-amber-100 hover:bg-amber-500/20'
+                ? 'border-amber-400/40 text-amber-100 hover:bg-amber-500/25'
                 : 'border-amber-300 text-amber-900 hover:bg-amber-100'
             }`}
           >
@@ -74,9 +74,9 @@ export const NgrokBanner: React.FC = () => {
             href={API_BASE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               isDark
-                ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-400/30'
+                ? 'bg-amber-500/30 hover:bg-amber-500/40 text-amber-50 border border-amber-400/50'
                 : 'bg-amber-600 hover:bg-amber-700 text-white'
             }`}
           >
@@ -87,9 +87,9 @@ export const NgrokBanner: React.FC = () => {
             type="button"
             onClick={handleDismiss}
             aria-label="Dismiss first-time setup banner"
-            className={`inline-flex items-center justify-center rounded-lg p-1.5 transition-colors ${
+            className={`inline-flex items-center justify-center rounded-lg p-1.5 transition-colors cursor-pointer ${
               isDark
-                ? 'hover:bg-amber-500/20 text-amber-200'
+                ? 'hover:bg-amber-500/25 text-amber-200'
                 : 'hover:bg-amber-200/60 text-amber-800'
             }`}
           >
@@ -103,7 +103,7 @@ export const NgrokBanner: React.FC = () => {
         onClose={() => setShowWhyModal(false)}
         title="Why do I need to do this?"
         subtitle="One-time check for new devices and browsers"
-        maxWidth="md"
+        maxWidth="lg"
         footer={
           <>
             <button
@@ -135,9 +135,10 @@ export const NgrokBanner: React.FC = () => {
         }
       >
         <div className="space-y-4 text-sm leading-relaxed" style={{ color: colors.textSecondary }}>
-          <p style={{ color: colors.text }}>
-            The service we use to securely deliver videos and images shows a quick welcome screen
-            the very first time you visit from a new computer or browser.
+          <p>
+            To keep this app free of server hosting costs, media is delivered directly from our own
+            hardware through a secure relay service. That service shows a quick welcome screen the
+            very first time you visit from a new computer or browser.
           </p>
           <p>
             Until you confirm that screen once, your browser blocks videos and images from loading
@@ -163,10 +164,60 @@ export const NgrokBanner: React.FC = () => {
               <li>Come back to this tab and refresh the page.</li>
             </ol>
           </div>
+          <div
+            className="rounded-xl overflow-hidden border"
+            style={{ borderColor: colors.borderLight }}
+          >
+            <img
+              src="/ngrok-visit-site.png"
+              alt="Guide showing where to click the Visit Site button"
+              className="w-full h-auto block"
+              loading="lazy"
+            />
+          </div>
           <p className="text-xs">
             You only need to do this once per browser. Once it&apos;s working, feel free to close the
             banner with the <strong>×</strong> button.
           </p>
+
+          <details
+            className="rounded-xl border group"
+            style={{
+              borderColor: colors.borderLight,
+              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(15, 23, 42, 0.015)',
+            }}
+          >
+            <summary
+              className="px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wide cursor-pointer select-none"
+              style={{ color: colors.text }}
+            >
+              Technical Details
+            </summary>
+            <div
+              className="px-3.5 pb-3.5 pt-1 text-xs leading-relaxed space-y-2 border-t"
+              style={{ borderColor: colors.borderLight, color: colors.textSecondary }}
+            >
+              <p>
+                This app streams generated images and videos from a local backend exposed over HTTPS
+                through an <strong style={{ color: colors.text }}>ngrok</strong> tunnel.
+              </p>
+              <p>
+                On ngrok&apos;s free plan, the first browser request to a tunnel domain returns a
+                one-time HTML interstitial page instead of the actual response until you click{' '}
+                <strong style={{ color: colors.text }}>&ldquo;Visit Site&rdquo;</strong>, which stores
+                a confirmation cookie in your browser.
+              </p>
+              <p>
+                API requests can bypass this warning using the{' '}
+                <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/10">
+                  ngrok-skip-browser-warning
+                </code>{' '}
+                header, but native <code className="font-mono text-[11px]">&lt;img&gt;</code> and{' '}
+                <code className="font-mono text-[11px]">&lt;video&gt;</code> tags cannot attach
+                custom HTTP headers—so the browser needs that one-time cookie before media can load.
+              </p>
+            </div>
+          </details>
         </div>
       </Modal>
     </>
