@@ -197,6 +197,7 @@ export default function SettingsPage() {
             <Button
               variant="outline"
               size="sm"
+              className="shrink-0 whitespace-nowrap"
               leftIcon={<Trash2 size={14} />}
               onClick={() => {
                 s.setClearAssetsError(null);
@@ -222,6 +223,7 @@ export default function SettingsPage() {
             <Button
               variant="outline"
               size="sm"
+              className="shrink-0 whitespace-nowrap"
               leftIcon={<UserX size={14} />}
               onClick={() => {
                 s.setDeleteAccountError(null);

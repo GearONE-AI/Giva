@@ -104,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Grouped navigation */}
-      <nav className="flex-1 px-3 pb-2 overflow-hidden" aria-label="Primary">
+      <nav className="flex-1 min-h-0 px-3 pb-2 overflow-y-auto" aria-label="Primary">
         {navGroups.map((group, index) => (
           <div key={group.label} className={index === 0 ? '' : collapsed ? 'mt-2 pt-2 border-t' : 'mt-3'}>
             {!collapsed && (
