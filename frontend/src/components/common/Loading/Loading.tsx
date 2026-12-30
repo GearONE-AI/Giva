@@ -1,6 +1,6 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
 import { useTheme } from '../../../theme';
+import { BrandMark } from '../Brand';
 
 export interface SpinnerProps {
   size?: number | string;
@@ -11,16 +11,18 @@ export interface SpinnerProps {
 export const Spinner: React.FC<SpinnerProps> = ({
   size = 20,
   className = '',
-  color,
 }) => {
-  const { colors } = useTheme();
+  const numericSize = typeof size === 'number' ? size : parseInt(size, 10) || 20;
 
   return (
-    <Loader2
-      size={size}
-      className={`animate-spin ${className}`}
-      style={{ color: color || colors.accent }}
-    />
+    <span
+      role="status"
+      aria-label="Loading"
+      className={`inline-flex items-center justify-center animate-pulse ${className}`}
+      style={{ animationDuration: '1.4s' }}
+    >
+      <BrandMark size={numericSize} />
+    </span>
   );
 };
 

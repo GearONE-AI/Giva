@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Spinner } from './Loading';
 
 const NGROK_HOST_PATTERN = /ngrok(?:-free)?\.(?:app|dev|io)/i;
 
@@ -98,7 +98,7 @@ export function MediaVideo({ src, className, onLoadedData, onCanPlay, onError, .
           aria-live="polite"
           className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25 backdrop-blur-[2px] text-white/90 pointer-events-none"
         >
-          <Loader2 className="w-6 h-6 animate-spin" />
+          <Spinner size={28} />
           <span className="text-xs font-medium tracking-wide">Loading...</span>
         </div>
       )}
@@ -144,7 +144,7 @@ export function MediaImage({ src, className, onLoad, onError, ...props }: MediaI
           aria-live="polite"
           className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25 backdrop-blur-[2px] text-white/90 pointer-events-none"
         >
-          <Loader2 className="w-6 h-6 animate-spin" />
+          <Spinner size={28} />
           <span className="text-xs font-medium tracking-wide">Loading...</span>
         </div>
       )}

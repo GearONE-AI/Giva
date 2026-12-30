@@ -5,6 +5,7 @@ import type { ImageSize } from '../../settings';
 import {
   Composer,
   IdeaCards,
+  QueueStatusPill,
   StudioHero,
   Stage,
   StageCopyId,
@@ -51,7 +52,12 @@ export default function ImageStudio() {
           />
         ) : undefined
       }
-      heroBelow={<IdeaCards ideas={IDEAS} onPick={s.setPrompt} />}
+      heroBelow={
+        <div className="flex flex-col items-center gap-3">
+          <QueueStatusPill jobId={s.job?.job_id} />
+          <IdeaCards ideas={IDEAS} onPick={s.setPrompt} />
+        </div>
+      }
       stage={
         <Stage
           status={s.status}

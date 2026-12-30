@@ -27,6 +27,15 @@ export type Job = {
   error?: string;
 };
 
+export type QueueStatus = {
+  active_count: number;
+  total_queued: number;
+  position: number | null;
+  job_status: string | null;
+  avg_duration_seconds: number;
+  estimated_wait_seconds: number | null;
+};
+
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL as string | undefined
 )?.replace(/\/$/, "") ?? "";
@@ -47,13 +56,69 @@ export function apiUrl(path: string): string {
 }
 
 const inFlightGets = new Map<string, Promise<unknown>>();
+let refreshPromise: Promise<string | null> | null = null;
+
+function getStoredRefreshToken(): string | null {
+  return (
+    localStorage.getItem("giva_refresh_token") || sessionStorage.getItem("giva_refresh_token")
+  );
+}
+
+function storeTokens(accessToken: string, refreshToken?: string) {
+  const target = localStorage.getItem("giva_refresh_token") ? localStorage : sessionStorage;
+  target.setItem("giva_access_token", accessToken);
+  if (refreshToken) target.setItem("giva_refresh_token", refreshToken);
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+
+  refreshPromise = fetch(apiUrl("/api/v1/auth/refresh"), {
+    method: "POST",
+    headers: {
+      "ngrok-skip-browser-warning": "true",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+    .then(async (response) => {
+      if (!response.ok) return null;
+      const data = (await response.json().catch(() => ({}))) as {
+        access_token?: string;
+        refresh_token?: string;
+      };
+      if (!data.access_token) return null;
+      storeTokens(data.access_token, data.refresh_token);
+      return data.access_token;
+    })
+    .catch(() => null)
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+}
+
+async function fetchWithRefresh(url: string, init: RequestInit): Promise<Response> {
+  const response = await fetch(url, init);
+  if (response.status !== 401 && response.status !== 403) return response;
+
+  const nextToken = await refreshAccessToken();
+  if (!nextToken) return response;
+
+  const retryHeaders = new Headers(init.headers);
+  retryHeaders.set("Authorization", `Bearer ${nextToken}`);
+  return fetch(url, { ...init, headers: retryHeaders });
+}
 
 async function getJson<T>(path: string): Promise<T> {
   const url = apiUrl(path);
   const existing = inFlightGets.get(url);
   if (existing) return existing as Promise<T>;
 
-  const request = fetch(url, { headers: apiHeaders() })
+  const request = fetchWithRefresh(url, { headers: apiHeaders() })
     .then((response) => {
       if (!response.ok) throw new Error(`Request failed: ${response.status}`);
       return response.json() as Promise<T>;
@@ -72,6 +137,12 @@ export const api = {
   models: () => getJson<{ data: Model[] }>("/api/v1/models"),
   jobs: () => getJson<{ data: Job[] }>("/api/v1/jobs"),
   getJob: (jobId: string) => getJson<Job>(`/api/v1/jobs/${jobId}`),
+  getQueueStatus: (jobId?: string) =>
+    getJson<QueueStatus>(
+      jobId
+        ? `/api/v1/db/queue?job_id=${encodeURIComponent(jobId)}`
+        : "/api/v1/db/queue",
+    ),
   deleteJob: (jobId: string) =>
     fetch(apiUrl(`/api/v1/jobs/${jobId}`), {
       method: "DELETE",
@@ -159,7 +230,7 @@ export const api = {
     recover: (email: string) =>
       postAuthJson<{ ok?: boolean }>("/api/v1/auth/recover", { email }),
     me: (accessToken: string) =>
-      fetch(apiUrl("/api/v1/auth/me"), {
+      fetchWithRefresh(apiUrl("/api/v1/auth/me"), {
         headers: {
           ...apiHeaders(),
           Authorization: `Bearer ${accessToken}`,
@@ -184,6 +255,20 @@ export const api = {
           throw new Error(data.detail || `Request failed: ${response.status}`);
         }
         return response.json().catch(() => ({ ok: true }));
+      }),
+    deleteAccount: (accessToken: string) =>
+      fetch(apiUrl("/api/v1/auth/me"), {
+        method: "DELETE",
+        headers: {
+          ...apiHeaders(),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }).then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.detail || `Request failed: ${response.status}`);
+        }
+        return data as { deleted: boolean };
       }),
   },
   db: {
@@ -234,7 +319,7 @@ async function dbRequest<T = any>(
   body?: object
 ): Promise<T> {
   const token = getStoredAccessToken();
-  const response = await fetch(apiUrl(path), {
+  const response = await fetchWithRefresh(apiUrl(path), {
     method,
     headers: {
       ...apiHeaders(body !== undefined),

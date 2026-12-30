@@ -80,7 +80,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
           <main
             className={`flex-1 px-3 sm:px-6 md:px-8 py-4 sm:py-7 w-full animate-in fade-in duration-200 ${
-              location.pathname === '/' || location.pathname === '/images' || location.pathname === '/videos' || location.pathname === '/assets' || location.pathname === '/settings' || location.pathname === '/jobs'
+              location.pathname === '/' || location.pathname === '/chat' || location.pathname === '/images' || location.pathname === '/videos' || location.pathname === '/assets' || location.pathname === '/settings' || location.pathname === '/jobs'
                 ? ''
                 : 'max-w-5xl mx-auto'
             }`}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Copy, Download, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, Copy, Download, RotateCcw, Trash2 } from 'lucide-react';
 import { MediaImage, MediaVideo } from '../../../components/common/MediaVideo';
 import { useTheme } from '../../../theme';
 import { Badge } from '../../../components/common/Badge';
@@ -15,19 +16,52 @@ interface AssetPreviewModalProps {
 
 export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onClose, onDelete }) => {
   const { colors } = useTheme();
-  const [copied, setCopied] = useState(false);
+  const navigate = useNavigate();
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
-  const copyId = (id: string) => {
-    navigator.clipboard.writeText(id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleDownload = async () => {
+    if (!asset || downloading) return;
+    setDownloading(true);
+    try {
+      const response = await fetch(asset.url, {
+        headers: { 'ngrok-skip-browser-warning': 'true' },
+      });
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const urlExt = asset.url.split('?')[0].split('.').pop()?.toLowerCase();
+      const ext =
+        urlExt && urlExt.length <= 5
+          ? urlExt
+          : asset.kind === 'video'
+            ? 'mp4'
+            : 'png';
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `gearone-${asset.id}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      window.open(asset.url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const copyPrompt = (prompt: string) => {
     navigator.clipboard.writeText(prompt);
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 2000);
+  };
+
+  const handleRecreate = () => {
+    if (!asset) return;
+    const target = asset.kind === 'video' ? '/videos' : '/images';
+    navigate(target, { state: { prompt: asset.prompt ?? '' } });
+    onClose();
   };
 
   return (
@@ -95,20 +129,18 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onC
               <Badge variant="neutral" size="sm">
                 {asset.kind}
               </Badge>
-              <code className="text-xs font-mono truncate" style={{ color: colors.text }}>
-                {asset.id}
-              </code>
-              <IconButton
-                size="xs"
-                variant="ghost"
-                onClick={() => copyId(asset.id)}
-                aria-label="Copy job ID"
-                title="Copy job ID"
-              >
-                {copied ? <Check size={12} style={{ color: colors.success }} /> : <Copy size={12} />}
-              </IconButton>
             </div>
             <div className="flex items-center gap-2">
+              {asset.prompt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<RotateCcw size={14} />}
+                  onClick={handleRecreate}
+                >
+                  Recreate
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -117,11 +149,15 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onC
               >
                 Delete
               </Button>
-              <a href={asset.url} download target="_blank" rel="noopener noreferrer">
-                <Button variant="primary" size="sm" leftIcon={<Download size={14} />}>
-                  Download
-                </Button>
-              </a>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Download size={14} />}
+                isLoading={downloading}
+                onClick={() => void handleDownload()}
+              >
+                {downloading ? 'Downloading…' : 'Download'}
+              </Button>
             </div>
           </div>
         </div>

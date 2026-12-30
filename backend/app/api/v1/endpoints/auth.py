@@ -148,3 +148,44 @@ async def recover(payload: RecoverRequest) -> dict[str, Any]:
         "/recover",
         json={"email": payload.email.strip().lower()},
     )
+
+
+@router.delete("/me")
+async def delete_account(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    token = _extract_bearer(authorization)
+    user = await _proxy_supabase("GET", "/user", access_token=token)
+    user_id = user.get("id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not resolve user ID from token.",
+        )
+
+    service_key = settings.supabase_service_role_key
+    if not service_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account deletion requires SUPABASE_SERVICE_ROLE_KEY on the backend.",
+        )
+
+    url = f"{settings.supabase_url}/auth/v1/admin/users/{user_id}"
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.delete(url, headers=headers)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Unable to reach Supabase Auth: {exc}",
+        ) from exc
+
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=response.status_code,
+            detail=_extract_error_message(response),
+        )
+    return {"deleted": True}

@@ -4,9 +4,11 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+from uuid import uuid4
 
 from app.core.config import settings
 from app.engines.comfyui.client import ComfyUIClient
+from app.engines.comfyui.websocket import track_comfyui_progress
 from app.engines.comfyui.mapper import (
     map_image_edit_request,
     map_image_request,
@@ -56,6 +58,51 @@ class ComfyUIAdapter:
         stage = "Rendering on GearONE GPU" if progress < 86 else "Finalizing output"
         jobs.update_progress(job_id, progress=progress, eta_seconds=eta, stage=stage)
 
+    async def _wait_for_prompt(
+        self,
+        job_id: str,
+        mapped: dict,
+        timeout_seconds: int,
+        start_mono: float,
+        estimated: int,
+    ) -> tuple[str, dict]:
+        client_id = uuid4().hex
+        prompt_id = await self.client.submit_prompt(mapped, client_id=client_id)
+        stop_event = asyncio.Event()
+        has_live_progress = {"active": False}
+        ws_task = asyncio.create_task(
+            track_comfyui_progress(
+                self.client.base_url,
+                client_id,
+                prompt_id,
+                job_id,
+                stop_event,
+                has_live_progress,
+            )
+        )
+        try:
+            deadline = asyncio.get_running_loop().time() + timeout_seconds
+            while asyncio.get_running_loop().time() < deadline:
+                if not has_live_progress["active"]:
+                    self._update_poll_progress(job_id, start_mono, estimated)
+                history = await self.client.get_history(prompt_id)
+                entry = history.get(prompt_id)
+                if entry:
+                    if entry.get("status", {}).get("status_str") == "error":
+                        messages = entry["status"].get("messages", [])
+                        raise RuntimeError(f"ComfyUI execution failed: {messages}")
+                    if entry.get("outputs"):
+                        return prompt_id, entry["outputs"]
+                await asyncio.sleep(2)
+            raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
+        finally:
+            stop_event.set()
+            ws_task.cancel()
+            try:
+                await ws_task
+            except asyncio.CancelledError:
+                pass
+
     async def execute_video(
         self,
         job_id: str,
@@ -71,26 +118,12 @@ class ComfyUIAdapter:
                 first_frame_filename = await self.client.upload_image_url(request.image_url)
             mapped = map_video_request(workflow, request, first_frame_filename)
             jobs.update_progress(job_id, progress=12, stage="Submitting to GearONE GPU")
-            prompt_id = await self.client.submit_prompt(mapped)
-
-            deadline = asyncio.get_running_loop().time() + timeout_seconds
-            while asyncio.get_running_loop().time() < deadline:
-                self._update_poll_progress(job_id, start_mono, estimated)
-                history = await self.client.get_history(prompt_id)
-                entry = history.get(prompt_id)
-                if entry:
-                    if entry.get("status", {}).get("status_str") == "error":
-                        messages = entry["status"].get("messages", [])
-                        raise RuntimeError(f"ComfyUI execution failed: {messages}")
-                    if entry.get("outputs"):
-                        output = self._find_video_output(entry["outputs"])
-                        if not output:
-                            raise RuntimeError("ComfyUI completed without a video output")
-                        jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
-                        return await self._save_output(job_id, prompt_id, output, prompt=request.prompt)
-                await asyncio.sleep(2)
-
-            raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
+            prompt_id, outputs = await self._wait_for_prompt(job_id, mapped, timeout_seconds, start_mono, estimated)
+            output = self._find_video_output(outputs)
+            if not output:
+                raise RuntimeError("ComfyUI completed without a video output")
+            jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
+            return await self._save_output(job_id, prompt_id, output, prompt=request.prompt)
         except Exception as exc:
             message = str(exc)
             jobs.fail(job_id, message)
@@ -122,26 +155,12 @@ class ComfyUIAdapter:
 
             mapped = map_video_reference_request(workflow, payload, ref_name)
             jobs.update_progress(job_id, progress=12, stage="Submitting to GearONE GPU")
-            prompt_id = await self.client.submit_prompt(mapped)
-
-            deadline = asyncio.get_running_loop().time() + timeout_seconds
-            while asyncio.get_running_loop().time() < deadline:
-                self._update_poll_progress(job_id, start_mono, estimated)
-                history = await self.client.get_history(prompt_id)
-                entry = history.get(prompt_id)
-                if entry:
-                    if entry.get("status", {}).get("status_str") == "error":
-                        messages = entry["status"].get("messages", [])
-                        raise RuntimeError(f"ComfyUI execution failed: {messages}")
-                    if entry.get("outputs"):
-                        output = self._find_video_output(entry["outputs"])
-                        if not output:
-                            raise RuntimeError("ComfyUI completed without a video output")
-                        jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
-                        return await self._save_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
-                await asyncio.sleep(2)
-
-            raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
+            prompt_id, outputs = await self._wait_for_prompt(job_id, mapped, timeout_seconds, start_mono, estimated)
+            output = self._find_video_output(outputs)
+            if not output:
+                raise RuntimeError("ComfyUI completed without a video output")
+            jobs.update_progress(job_id, progress=96, eta_seconds=2, stage="Saving video output")
+            return await self._save_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
         except Exception as exc:
             message = str(exc)
             jobs.fail(job_id, message)
@@ -191,26 +210,12 @@ class ComfyUIAdapter:
             workflow = self.load_workflow("image/minimax-h3-image.json")
             mapped = map_image_request(workflow, request)
             jobs.update_progress(job_id, progress=12, stage="Submitting to GearONE GPU")
-            prompt_id = await self.client.submit_prompt(mapped)
-
-            deadline = asyncio.get_running_loop().time() + timeout_seconds
-            while asyncio.get_running_loop().time() < deadline:
-                self._update_poll_progress(job_id, start_mono, estimated)
-                history = await self.client.get_history(prompt_id)
-                entry = history.get(prompt_id)
-                if entry:
-                    if entry.get("status", {}).get("status_str") == "error":
-                        messages = entry["status"].get("messages", [])
-                        raise RuntimeError(f"ComfyUI execution failed: {messages}")
-                    if entry.get("outputs"):
-                        output = self._find_image_output(entry["outputs"])
-                        if not output:
-                            raise RuntimeError("ComfyUI completed without an image output")
-                        jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving image output")
-                        return await self._save_image_output(job_id, prompt_id, output, prompt=request.prompt)
-                await asyncio.sleep(2)
-
-            raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
+            prompt_id, outputs = await self._wait_for_prompt(job_id, mapped, timeout_seconds, start_mono, estimated)
+            output = self._find_image_output(outputs)
+            if not output:
+                raise RuntimeError("ComfyUI completed without an image output")
+            jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving image output")
+            return await self._save_image_output(job_id, prompt_id, output, prompt=request.prompt)
         except Exception as exc:
             message = str(exc)
             jobs.fail(job_id, message)
@@ -274,26 +279,12 @@ class ComfyUIAdapter:
 
             mapped = map_image_edit_request(workflow, payload, ref_name)
             jobs.update_progress(job_id, progress=12, stage="Submitting to GearONE GPU")
-            prompt_id = await self.client.submit_prompt(mapped)
-
-            deadline = asyncio.get_running_loop().time() + timeout_seconds
-            while asyncio.get_running_loop().time() < deadline:
-                self._update_poll_progress(job_id, start_mono, estimated)
-                history = await self.client.get_history(prompt_id)
-                entry = history.get(prompt_id)
-                if entry:
-                    if entry.get("status", {}).get("status_str") == "error":
-                        messages = entry["status"].get("messages", [])
-                        raise RuntimeError(f"ComfyUI execution failed: {messages}")
-                    if entry.get("outputs"):
-                        output = self._find_image_output(entry["outputs"])
-                        if not output:
-                            raise RuntimeError("ComfyUI completed without an image output")
-                        jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving edited image")
-                        return await self._save_image_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
-                await asyncio.sleep(2)
-
-            raise TimeoutError(f"ComfyUI job timed out after {timeout_seconds} seconds")
+            prompt_id, outputs = await self._wait_for_prompt(job_id, mapped, timeout_seconds, start_mono, estimated)
+            output = self._find_image_output(outputs)
+            if not output:
+                raise RuntimeError("ComfyUI completed without an image output")
+            jobs.update_progress(job_id, progress=96, eta_seconds=1, stage="Saving edited image")
+            return await self._save_image_output(job_id, prompt_id, output, prompt=payload.get("prompt"))
         except Exception as exc:
             message = str(exc)
             jobs.fail(job_id, message)

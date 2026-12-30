@@ -86,15 +86,14 @@ try {
         }
     }
 
-    if (-not (Test-Path (Join-Path $repoRoot ".env"))) {
-        throw "Missing .env. Copy .env.example to .env and set NGROK_AUTHTOKEN and NGROK_DOMAIN."
+    if (-not (Test-Path (Join-Path $env:USERPROFILE ".cloudflared\config.yml"))) {
+        throw "Missing Cloudflare Tunnel config at $env:USERPROFILE\.cloudflared\config.yml."
     }
 
-    Write-Host "Starting Docker application and ngrok tunnel..."
+    Write-Host "Starting Docker application and Cloudflare Tunnel..."
     docker compose up -d --build
-    docker compose --profile tunnel up -d ngrok
     if ($LASTEXITCODE -ne 0) {
-        throw "Docker Compose failed to start Giva or ngrok."
+        throw "Docker Compose failed to start Giva services."
     }
 
     if (-not (Wait-Endpoint "http://127.0.0.1:8000/api/v1/health" 90)) {
@@ -104,7 +103,7 @@ try {
     Write-Host "Giva started successfully."
     Write-Host "Frontend: http://127.0.0.1:5173"
     Write-Host "Backend:  http://127.0.0.1:8000"
-    Write-Host "ngrok: run 'docker compose logs ngrok' to read the public URL."
+    Write-Host "Public:   https://giva-api.absandair.com"
 }
 finally {
     Stop-Transcript | Out-Null

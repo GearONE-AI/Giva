@@ -85,9 +85,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         <NavLink to="/" className="flex items-center overflow-hidden" aria-label={`${BRAND.full} home`}>
           {collapsed ? (
-            <BrandMark size={32} />
+            <BrandMark size={38} />
           ) : (
-            <BrandLogo markSize={32} fontSize={20} subtitle={BRAND.product} />
+            <BrandLogo markSize={40} fontSize={22} subtitle={BRAND.product} />
           )}
         </NavLink>
         {onToggleCollapse && !collapsed && (

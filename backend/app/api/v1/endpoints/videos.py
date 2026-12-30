@@ -5,6 +5,7 @@ from pathlib import Path
 from app.api.dependencies.supabase_auth import get_optional_user_id
 from app.core.config import settings
 from app.engines.comfyui.adapter import comfyui_adapter
+from app.infrastructure.queue.manager import workflow_queue
 from app.modules.jobs.manager import jobs
 from app.modules.video.service import video_service
 from app.modules.video.schemas import VideoGenerationRequest
@@ -13,7 +14,9 @@ router = APIRouter()
 
 
 async def complete_video_job(job_id: str, payload: dict):
-    await comfyui_adapter.execute_video(job_id, VideoGenerationRequest(**payload))
+    await workflow_queue.run(
+        lambda: comfyui_adapter.execute_video(job_id, VideoGenerationRequest(**payload))
+    )
 
 
 async def complete_video_reference_job(
@@ -23,12 +26,14 @@ async def complete_video_reference_job(
     image_filename: str | None = None,
     image_content_type: str | None = None,
 ):
-    await comfyui_adapter.execute_video_reference(
-        job_id,
-        payload,
-        image_bytes=image_bytes,
-        image_filename=image_filename,
-        image_content_type=image_content_type,
+    await workflow_queue.run(
+        lambda: comfyui_adapter.execute_video_reference(
+            job_id,
+            payload,
+            image_bytes=image_bytes,
+            image_filename=image_filename,
+            image_content_type=image_content_type,
+        )
     )
 
 

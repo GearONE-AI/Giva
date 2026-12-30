@@ -17,11 +17,14 @@ class ComfyUIClient:
         except httpx.HTTPError:
             return False
 
-    async def submit_prompt(self, workflow: dict) -> str:
+    async def submit_prompt(self, workflow: dict, client_id: str | None = None) -> str:
+        body: dict = {"prompt": workflow}
+        if client_id:
+            body["client_id"] = client_id
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.post(
                 f"{self.base_url}/prompt",
-                json={"prompt": workflow},
+                json=body,
             )
             response.raise_for_status()
             payload = response.json()

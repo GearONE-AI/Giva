@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../../../api';
 import { useSettings, type ImageSize } from '../../../settings';
 import {
@@ -29,8 +30,16 @@ const IMAGE_DIMENSIONS: Record<AspectRatio, Record<ImageSize, { width: number; h
 export function useImageStudio() {
   const { settings, update } = useSettings();
   const { imageModel: model, imageSize: size, imageNegativePrompt: negativePrompt } = settings;
+  const location = useLocation();
 
   const [prompt, setPrompt] = useState('');
+
+  useEffect(() => {
+    const incoming = (location.state as { prompt?: string } | null)?.prompt;
+    if (typeof incoming === 'string' && incoming.trim()) {
+      setPrompt(incoming);
+    }
+  }, [location.state]);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('1:1');
   const [turbo, setTurbo] = useState(true);
   const [enhance, setEnhance] = useState(false);

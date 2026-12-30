@@ -1,56 +1,74 @@
 import React, { useEffect, useState } from 'react';
 import { useTheme } from '../../../theme';
 import { BrandMark } from '../Brand';
+import { usePageLoading } from './PageLoadingContext';
 
 export interface LoadingScreenProps {
   /** Key that triggers a brief re-check when changed (e.g. route pathname). */
   watchKey?: string;
 }
 
+const MAX_WAIT_MS = 6000;
+
 /**
  * Full-screen logo-only loading overlay.
- * Remains visible until the browser has completed layout/paint (and fonts are ready)
- * for the current screen, then fades out smoothly.
+ * Remains visible until fonts, layout/paint, and any active page data loads finish
+ * (with a safety timeout so a slow/failing endpoint never blocks the UI forever).
  */
 export const LoadingScreen: React.FC<LoadingScreenProps> = ({ watchKey }) => {
   const { colors, mode } = useTheme();
   const isDark = mode === 'dark';
+  const { pendingCount } = usePageLoading();
+
   const [visible, setVisible] = useState(true);
   const [fading, setFading] = useState(false);
+  const [layoutReady, setLayoutReady] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let raf1 = 0;
     let raf2 = 0;
-    let fadeTimer: number | undefined;
 
     setVisible(true);
     setFading(false);
+    setLayoutReady(false);
+    setTimedOut(false);
 
-    const finish = () => {
+    const maxTimer = window.setTimeout(() => {
+      if (!cancelled) setTimedOut(true);
+    }, MAX_WAIT_MS);
+
+    const finishLayout = () => {
       if (cancelled) return;
-      // Wait two animation frames after fonts are ready to ensure layout & paint are done.
       raf1 = window.requestAnimationFrame(() => {
         raf2 = window.requestAnimationFrame(() => {
-          if (cancelled) return;
-          setFading(true);
-          fadeTimer = window.setTimeout(() => {
-            if (!cancelled) setVisible(false);
-          }, 260);
+          if (!cancelled) setLayoutReady(true);
         });
       });
     };
 
     const fontsReady = document.fonts?.ready ?? Promise.resolve();
-    fontsReady.then(finish, finish);
+    fontsReady.then(finishLayout, finishLayout);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(maxTimer);
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
-      if (fadeTimer) window.clearTimeout(fadeTimer);
     };
   }, [watchKey]);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (!(timedOut || (layoutReady && pendingCount === 0))) return;
+
+    setFading(true);
+    const fadeTimer = window.setTimeout(() => {
+      setVisible(false);
+    }, 260);
+    return () => window.clearTimeout(fadeTimer);
+  }, [visible, layoutReady, pendingCount, timedOut]);
 
   if (!visible) return null;
 
@@ -66,7 +84,6 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ watchKey }) => {
       }}
     >
       <div className="relative flex items-center justify-center">
-        {/* Expanding ambient ring */}
         <span
           className="absolute w-28 h-28 rounded-full animate-ping opacity-20"
           style={{
@@ -74,7 +91,6 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ watchKey }) => {
             animationDuration: '1.8s',
           }}
         />
-        {/* Rotating subtle halo */}
         <span
           className="absolute w-24 h-24 rounded-full border-2 border-transparent animate-spin"
           style={{
@@ -83,7 +99,6 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ watchKey }) => {
             animationDuration: '1.6s',
           }}
         />
-        {/* Animated BrandMark */}
         <div
           className="relative flex items-center justify-center animate-pulse"
           style={{ animationDuration: '1.6s' }}

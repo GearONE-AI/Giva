@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../../../api';
 import { useSettings, type VideoDuration } from '../../../settings';
 import {
@@ -30,8 +31,16 @@ const RESOLUTION_DIMENSIONS: Record<AspectRatio, Record<ResolutionTier, { width:
 export function useVideoStudio() {
   const { settings, update } = useSettings();
   const duration = settings.videoDuration;
+  const location = useLocation();
 
   const [prompt, setPrompt] = useState('');
+
+  useEffect(() => {
+    const incoming = (location.state as { prompt?: string } | null)?.prompt;
+    if (typeof incoming === 'string' && incoming.trim()) {
+      setPrompt(incoming);
+    }
+  }, [location.state]);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
   const [resolution, setResolution] = useState<ResolutionTier>('480p');
   const [turbo, setTurbo] = useState(true);

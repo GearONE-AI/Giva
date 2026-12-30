@@ -8,6 +8,7 @@ import { Input } from '../common/Input';
 import { SegmentedControl } from '../common/Tabs';
 import { Spinner } from '../common/Loading';
 import { BrandMark } from '../common/Brand';
+import { QueueStatusPill } from './QueueStatusPill';
 
 /* -------------------------------------------------------------------------- */
 /* Data helpers                                                                */
@@ -702,6 +703,9 @@ export const StageLoading: React.FC<{
           </div>
           <div className="text-sm font-medium tracking-wide" style={{ color: 'rgba(226, 232, 240, 0.82)' }}>
             {stageLabel}
+          </div>
+          <div className="pt-1 flex justify-center">
+            <QueueStatusPill jobId={job?.job_id} />
           </div>
         </div>
 

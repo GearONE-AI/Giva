@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Layers } from 'lucide-react';
 import { useTheme } from '../../theme';
 import { DataTable } from '../../components/tables';
+import { useReportPageLoading } from '../../components/common/Loading/PageLoadingContext';
 import { engineLabel, useModels } from './hooks/useModels';
 import { buildModelColumns } from './components/modelColumns';
 
@@ -9,6 +10,7 @@ export default function ModelsPage() {
   const { colors, mode } = useTheme();
   const isDark = mode === 'dark';
   const { models, loading, load } = useModels();
+  useReportPageLoading('models', loading);
 
   const columns = useMemo(() => buildModelColumns(colors, isDark), [colors, isDark]);
 

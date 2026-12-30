@@ -162,11 +162,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           isStreaming ? 'animate-pulse' : ''
         }`}
         style={{
-          background: `linear-gradient(135deg, ${colors.primary}, ${colors.primaryDark})`,
+          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.06)',
+          border: `1px solid ${colors.border}`,
           boxShadow: isStreaming ? `0 0 0 3px ${colors.accentSoft}` : undefined,
         }}
       >
-        <BrandMark size={18} tone="dark" />
+        <BrandMark size={22} />
       </div>
 
       <div className="min-w-0 flex-1">

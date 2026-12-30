@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.api.dependencies.supabase_auth import get_optional_user_id
 from app.core.config import settings
 from app.engines.comfyui.adapter import comfyui_adapter
+from app.infrastructure.queue.manager import workflow_queue
 from app.modules.image.schemas import ImageGenerationRequest
 from app.modules.image.service import image_service
 from app.modules.jobs.manager import jobs
@@ -23,7 +24,9 @@ class ImageEditRequest(BaseModel):
 
 
 async def run_image_generation_job(job_id: str, payload: dict):
-    await comfyui_adapter.execute_image(job_id, ImageGenerationRequest(**payload))
+    await workflow_queue.run(
+        lambda: comfyui_adapter.execute_image(job_id, ImageGenerationRequest(**payload))
+    )
 
 
 async def run_image_edit_job(
@@ -33,12 +36,14 @@ async def run_image_edit_job(
     image_filename: str | None = None,
     image_content_type: str | None = None,
 ):
-    await comfyui_adapter.execute_image_edit(
-        job_id,
-        payload,
-        image_bytes=image_bytes,
-        image_filename=image_filename,
-        image_content_type=image_content_type,
+    await workflow_queue.run(
+        lambda: comfyui_adapter.execute_image_edit(
+            job_id,
+            payload,
+            image_bytes=image_bytes,
+            image_filename=image_filename,
+            image_content_type=image_content_type,
+        )
     )
 
 

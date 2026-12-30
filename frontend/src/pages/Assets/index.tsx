@@ -4,6 +4,7 @@ import { FolderOpen, RefreshCw } from 'lucide-react';
 import { Button, IconButton } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Spinner } from '../../components/common/Loading';
+import { useReportPageLoading } from '../../components/common/Loading/PageLoadingContext';
 import { ConfirmDialog } from '../../components/common/Modal';
 import { SegmentedControl } from '../../components/common/Tabs';
 import { useAssets, type Filter } from './hooks/useAssets';
@@ -31,6 +32,7 @@ export default function AssetsPage() {
     closeConfirmDialog,
     handleConfirmDelete,
   } = useAssets();
+  useReportPageLoading('assets', loading);
 
   return (
     <div className="space-y-6">

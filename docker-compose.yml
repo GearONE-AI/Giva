@@ -24,17 +24,14 @@ services:
     depends_on:
       - backend
 
-  ngrok:
-    profiles:
-      - tunnel
-    image: ngrok/ngrok:latest
+  cloudflared:
+    image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set NGROK_AUTHTOKEN in .env}
+    volumes:
+      - ${USERPROFILE}/.cloudflared:/home/nonroot/.cloudflared:ro
     command:
-      - "http"
-      - "http://backend:8000"
-      - "--url=https://${NGROK_DOMAIN}"
-      - "--log=stdout"
+      - "tunnel"
+      - "--no-autoupdate"
+      - "run"
     depends_on:
-      - frontend
+      - backend

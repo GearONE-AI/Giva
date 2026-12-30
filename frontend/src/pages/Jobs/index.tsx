@@ -1,9 +1,9 @@
 import React from 'react';
-import { ListChecks, RefreshCw } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { useTheme } from '../../theme';
-import { IconButton } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Spinner } from '../../components/common/Loading';
+import { useReportPageLoading } from '../../components/common/Loading/PageLoadingContext';
 import { ConfirmDialog } from '../../components/common/Modal';
 import { SegmentedControl } from '../../components/common/Tabs';
 import { useJobs, type StatusFilter } from './hooks/useJobs';
@@ -12,6 +12,7 @@ import { JobsTable } from './components/JobsTable';
 export default function JobsPage() {
   const { colors } = useTheme();
   const j = useJobs();
+  useReportPageLoading('jobs', j.loading);
 
   return (
     <div className="space-y-6">
@@ -28,9 +29,6 @@ export default function JobsPage() {
             { value: 'failed', label: `Failed ${j.counts.failed}` },
           ]}
         />
-        <IconButton size="sm" variant="ghost" onClick={j.load} aria-label="Refresh jobs" title="Refresh">
-          <RefreshCw size={15} className={j.loading ? 'animate-spin' : ''} />
-        </IconButton>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -76,6 +74,44 @@ export default function JobsPage() {
           jobs={j.visible}
           copiedId={j.copiedId}
           onCopy={j.handleCopy}
+          onRefresh={j.load}
+          isLoading={j.loading}
+          activeFilterCount={j.filter === 'all' ? 0 : 1}
+          filterContent={
+            <div className="space-y-2">
+              <span className="block text-[11px] font-medium" style={{ color: colors.textMuted }}>
+                Status
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(['all', 'active', 'completed', 'failed'] as StatusFilter[]).map((status) => {
+                  const active = j.filter === status;
+                  const label =
+                    status === 'all'
+                      ? `All (${j.counts.all})`
+                      : status === 'active'
+                        ? `Active (${j.counts.active})`
+                        : status === 'completed'
+                          ? `Completed (${j.counts.completed})`
+                          : `Failed (${j.counts.failed})`;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => j.setFilter(status)}
+                      className="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: active ? `${colors.accent}22` : 'transparent',
+                        borderColor: active ? `${colors.accent}66` : colors.border,
+                        color: active ? colors.text : colors.textSecondary,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          }
           onDelete={(job) => {
             j.setDeleteError(null);
             j.setJobToDelete(job);

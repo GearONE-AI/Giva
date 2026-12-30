@@ -1,10 +1,13 @@
 import React from 'react';
 import {
+  AlertTriangle,
   Check,
   Image as ImageIcon,
   MessageSquare,
   RotateCcw,
   ShieldCheck,
+  Trash2,
+  UserX,
   Video,
 } from 'lucide-react';
 import { useTheme } from '../../theme';
@@ -175,6 +178,60 @@ export default function SettingsPage() {
             </Select>
           </div>
         </SettingsSection>
+
+        <SettingsSection
+          icon={<AlertTriangle size={16} />}
+          title="Data & Account"
+          description="Manage your generated assets or permanently remove your account."
+          badge={<Badge variant="danger" size="sm">Danger zone</Badge>}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+            <div>
+              <p className="text-sm font-medium" style={{ color: colors.text }}>
+                Clear all assets
+              </p>
+              <p className="text-xs" style={{ color: colors.textMuted }}>
+                Permanently deletes all your generated images, videos, and job history.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<Trash2 size={14} />}
+              onClick={() => {
+                s.setClearAssetsError(null);
+                s.setConfirmClearAssets(true);
+              }}
+            >
+              Clear all assets
+            </Button>
+          </div>
+
+          <div
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4"
+            style={{ borderTop: `1px solid ${colors.borderLight}` }}
+          >
+            <div>
+              <p className="text-sm font-medium" style={{ color: colors.text }}>
+                Delete account
+              </p>
+              <p className="text-xs" style={{ color: colors.textMuted }}>
+                Permanently deletes your account and all associated data. This cannot be undone.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<UserX size={14} />}
+              onClick={() => {
+                s.setDeleteAccountError(null);
+                s.setConfirmDeleteAccount(true);
+              }}
+            >
+              Delete account
+            </Button>
+          </div>
+        </SettingsSection>
       </div>
 
       <p className="text-[11px] pt-2" style={{ color: colors.textMuted }}>
@@ -190,6 +247,32 @@ export default function SettingsPage() {
         confirmLabel="Reset defaults"
         cancelLabel="Cancel"
         variant="danger"
+      />
+
+      <ConfirmDialog
+        isOpen={s.confirmClearAssets}
+        onClose={() => !s.clearingAssets && s.setConfirmClearAssets(false)}
+        onConfirm={s.handleClearAssets}
+        title="Clear all assets?"
+        description="This will permanently delete every generated image, video, and job record for your account. This action cannot be undone."
+        confirmLabel="Clear all assets"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={s.clearingAssets}
+        error={s.clearAssetsError}
+      />
+
+      <ConfirmDialog
+        isOpen={s.confirmDeleteAccount}
+        onClose={() => !s.deletingAccount && s.setConfirmDeleteAccount(false)}
+        onConfirm={s.handleDeleteAccount}
+        title="Delete your account?"
+        description="Your profile, settings, API keys, conversations, and assets will be permanently deleted. This action cannot be undone."
+        confirmLabel="Delete account"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={s.deletingAccount}
+        error={s.deleteAccountError}
       />
     </div>
   );

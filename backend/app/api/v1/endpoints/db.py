@@ -357,6 +357,36 @@ async def create_message(
     return rows[0] if isinstance(rows, list) and rows else None
 
 
+# ---------- Queue Status ----------
+
+@router.get("/queue")
+async def get_queue_status(
+    job_id: str | None = Query(default=None),
+    authorization: str | None = Header(default=None),
+) -> Any:
+    token = _extract_bearer(authorization)
+    url = f"{settings.supabase_url}/rest/v1/rpc/get_queue_status"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                url,
+                headers=_rest_headers(token),
+                json={"p_job_id": job_id},
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Unable to reach Supabase: {exc}",
+        ) from exc
+
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=response.status_code,
+            detail=_extract_error(response),
+        )
+    return response.json()
+
+
 # ---------- Jobs Metadata ----------
 
 @router.get("/jobs")

@@ -4,6 +4,8 @@ import { ThemeProvider } from './theme';
 import { SettingsProvider } from './settings';
 import { AppShell } from './components/layout';
 import { LoadingScreen } from './components/common/Loading';
+import { PageLoadingProvider } from './components/common/Loading/PageLoadingContext';
+import { WelcomeModal } from './components/common/Modal/WelcomeModal';
 import Dashboard from './pages/Dashboard';
 import ChatPage from './pages/Chat';
 import ImageStudio from './pages/ImageStudio';
@@ -48,6 +50,7 @@ function AppContent() {
   return (
     <>
       <LoadingScreen watchKey={pathname} />
+      <WelcomeModal />
       <AppShell>
         <Routes>
           <Route path="/" element={<Dashboard />} />
@@ -71,7 +74,9 @@ export default function App() {
   return (
     <ThemeProvider>
       <SettingsProvider>
-        <AppContent />
+        <PageLoadingProvider>
+          <AppContent />
+        </PageLoadingProvider>
       </SettingsProvider>
     </ThemeProvider>
   );
