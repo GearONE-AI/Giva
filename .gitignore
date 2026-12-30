@@ -247,3 +247,4 @@ scripts/startup.log
 
 # Standalone Meshart HTML export
 /meshart/
+.vercel

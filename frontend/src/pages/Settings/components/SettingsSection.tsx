@@ -26,7 +26,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       }}
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-        <div className="lg:col-span-3 flex flex-col gap-3">
+        <div className="lg:col-span-5 flex flex-col gap-3">
           <div className="flex items-start gap-3">
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
@@ -51,7 +51,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </div>
           </div>
         </div>
-        <div className="lg:col-span-9 w-full space-y-5">{children}</div>
+        <div className="lg:col-span-7 w-full space-y-5">{children}</div>
       </div>
     </section>
   );

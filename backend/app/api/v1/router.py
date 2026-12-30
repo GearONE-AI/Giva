@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.api.dependencies.supabase_auth import get_required_user_id
 from app.api.v1.endpoints import (
     auth,
     chat,
@@ -16,10 +17,13 @@ from app.api.v1.endpoints import (
 
 router = APIRouter(prefix="/api/v1")
 
+# Public / self-authenticated routers
+for module in (auth, health, db):
+    router.include_router(module.router)
+
+# All gateway APIs require a valid Supabase Bearer token
+_auth_deps = [Depends(get_required_user_id)]
 for module in (
-    auth,
-    db,
-    health,
     models,
     providers,
     jobs,
@@ -29,4 +33,4 @@ for module in (
     completions,
     embeddings,
 ):
-    router.include_router(module.router)
+    router.include_router(module.router, dependencies=_auth_deps)

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ThemeProvider } from './theme';
 import { SettingsProvider } from './settings';
@@ -23,9 +23,30 @@ function hasAccessToken(): boolean {
   );
 }
 
+function useIsAuthenticated(): boolean {
+  const [isAuthenticated, setIsAuthenticated] = useState(hasAccessToken);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setIsAuthenticated(hasAccessToken());
+  }, [pathname]);
+
+  useEffect(() => {
+    const sync = () => setIsAuthenticated(hasAccessToken());
+    window.addEventListener('storage', sync);
+    window.addEventListener('giva-auth-change', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('giva-auth-change', sync);
+    };
+  }, []);
+
+  return isAuthenticated;
+}
+
 function AppContent() {
   const { pathname } = useLocation();
-  const isAuthenticated = hasAccessToken();
+  const isAuthenticated = useIsAuthenticated();
   const isAuthRoute = pathname === '/login' || pathname === '/signup';
 
   if (isAuthRoute) {

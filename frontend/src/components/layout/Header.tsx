@@ -26,6 +26,7 @@ function clearAuthStorage() {
     localStorage.removeItem(key);
     sessionStorage.removeItem(key);
   }
+  window.dispatchEvent(new Event('giva-auth-change'));
 }
 
 export interface HeaderProps {

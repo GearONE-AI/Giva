@@ -1,7 +1,7 @@
 import time
 
 import httpx
-from fastapi import Header, HTTPException, status
+from fastapi import Header, HTTPException, Query, status
 
 from app.core.config import settings
 
@@ -75,11 +75,14 @@ async def get_optional_user_id(authorization: str | None = Header(default=None))
     return await resolve_user_id_from_token(token)
 
 
-async def get_required_user_id(authorization: str | None = Header(default=None)) -> str:
-    token = _extract_bearer(authorization)
-    if not token:
+async def get_required_user_id(
+    authorization: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> str:
+    bearer = _extract_bearer(authorization) or (token.strip() if token else None)
+    if not bearer:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
         )
-    return await resolve_user_id_from_token(token)
+    return await resolve_user_id_from_token(bearer)

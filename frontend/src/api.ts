@@ -51,8 +51,16 @@ const apiHeaders = (json = false): HeadersInit => {
 };
 
 export function apiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
-  return `${API_BASE_URL}${path}`;
+  const full = /^https?:\/\//i.test(path) ? path : `${API_BASE_URL}${path}`;
+  if (/\/(?:images|videos)\/output\//.test(full)) {
+    const token =
+      localStorage.getItem("giva_access_token") || sessionStorage.getItem("giva_access_token");
+    if (token && !/[?&]token=/.test(full)) {
+      const sep = full.includes("?") ? "&" : "?";
+      return `${full}${sep}token=${encodeURIComponent(token)}`;
+    }
+  }
+  return full;
 }
 
 const inFlightGets = new Map<string, Promise<unknown>>();
@@ -101,12 +109,28 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+function clearStoredAuth() {
+  for (const key of ["giva_access_token", "giva_refresh_token", "giva_user"]) {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  }
+  window.dispatchEvent(new Event("giva-auth-change"));
+}
+
 async function fetchWithRefresh(url: string, init: RequestInit): Promise<Response> {
   const response = await fetch(url, init);
   if (response.status !== 401 && response.status !== 403) return response;
 
   const nextToken = await refreshAccessToken();
-  if (!nextToken) return response;
+  if (!nextToken) {
+    if (response.status === 401) {
+      clearStoredAuth();
+      if (window.location.pathname !== "/login" && window.location.pathname !== "/signup") {
+        window.location.replace("/login");
+      }
+    }
+    return response;
+  }
 
   const retryHeaders = new Headers(init.headers);
   retryHeaders.set("Authorization", `Bearer ${nextToken}`);
